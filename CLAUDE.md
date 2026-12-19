@@ -17,10 +17,17 @@ tools/             — small helper programs (argv-test DOL goes here)
 ```
 
 ## Build
-> Phase 1 task: verify this and document exact steps in docs/BUILD.md.
+`docker build -o . .` — produces `usbloader_gx.zip` using `devkitpro/devkitppc:20250527`.
+See [docs/BUILD.md](docs/BUILD.md) for full details and native/CI alternatives.
 
-The repo ships a `Dockerfile` using devkitPPC. Local toolchain availability is unknown — check before assuming `make` works natively. GitHub Actions is an acceptable fallback if local build is broken.
+## Architecture docs (Phase 1 complete)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — directory map, key structs, code conventions
+- [docs/LAUNCH.md](docs/LAUNCH.md) — DOL boot path, HBC argv protocol, ROM launch pattern
+- [docs/GAMELIST.md](docs/GAMELIST.md) — GameList, discHdr, cover loading, view widgets
+- [docs/SETTINGS.md](docs/SETTINGS.md) — config files, CSettings fields, planned new fields
+- [docs/HOOKS.md](docs/HOOKS.md) — exact files and locations to modify in Phase 3
 
 ## Current phase
-**Phase 1 — analyze and document** (no code changes yet).
-Next steps: explore source, then fill in docs/ARCHITECTURE.md, docs/LAUNCH.md, docs/GAMELIST.md, docs/SETTINGS.md, docs/HOOKS.md.
+**Phase 2 — argv test tool** (`tools/argv-test/`).
+Write a small DOL that loads a given emulator with a given ROM via argv and test on hardware.
+See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) for the full phase plan.

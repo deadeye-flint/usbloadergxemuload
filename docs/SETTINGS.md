@@ -1,0 +1,70 @@
+# Settings and config files
+
+## Main config file
+
+`CSettings::Load()` / `Save()` read and write a text config file at:
+
+```
+{Settings.ConfigPath}GXGlobal.cfg
+```
+
+`ConfigPath` defaults to `sd:/apps/usbloader_gx/` (set in `CSettings::CSettings()`).
+The minimum supported revision is `VALID_CONFIG_REV = 1031`; older files are ignored
+and defaults are used.
+
+## Per-game settings
+
+`CGameSettings` (`settings/CGameSettings.cpp/h`) stores per-game overrides in a
+separate file at `{ConfigPath}GXGameConfig.cfg`. Keyed by game ID.
+
+## Game statistics
+
+`CGameStatistics` stores play counts and ratings in `{ConfigPath}GXGameStatistics.cfg`.
+
+## Categories
+
+`CCategoryList` / `CGameCategories` store category assignments in
+`{ConfigPath}GXCategories.cfg`.
+
+## Key CSettings fields relevant to ROM mode
+
+| Field                   | Default                                | Purpose                              |
+|-------------------------|----------------------------------------|--------------------------------------|
+| `ConfigPath[80]`        | `sd:/apps/usbloader_gx/`              | Base dir for all config files        |
+| `covers_path[100]`      | `{ConfigPath}images/`                 | 3D cover PNGs (by game ID)           |
+| `covers2d_path[100]`    | `{ConfigPath}images/2D/`              | 2D cover PNGs                        |
+| `homebrewapps_path[100]`| `sd:/apps/`                           | Root scanned by homebrew browser     |
+| `LoaderMode`            | `MODE_WIIGAMES`                       | Bitmask of enabled game sources      |
+
+## Planned additions for ROM mode
+
+Two new fields in `CSettings`:
+
+```cpp
+char ROMsConfigPath[150];   // path to roms.conf (emulator map)
+char ROMsCoversPath[100];   // dir for per-ROM cover PNGs
+```
+
+A new config file `{ConfigPath}roms.conf` (plain text, INI-like) would map each
+system name to an emulator DOL path and ROM directory:
+
+```ini
+[snes]
+dol  = sd:/apps/snes9xgx/boot.dol
+roms = usb:/roms/snes/
+cover_fallback = sd:/apps/usbloader_gx/images/roms/snes.png
+
+[nes]
+dol  = sd:/apps/fceugx/boot.dol
+roms = usb:/roms/nes/
+```
+
+This file is parsed once at startup (or on demand) and stored in a small
+`std::vector<RomSystem>` struct; no rebuild is needed to add an emulator.
+
+## Settings serialization pattern
+
+`CSettings::Save()` writes each field with `fprintf(file, "field = value\n")`.
+`Load()` parses with `sscanf`. Adding a new field means adding a matching pair of
+fprintf/sscanf lines and a default in `SetDefault()`. Follow the existing pattern
+exactly — there is no reflection or macro magic.
