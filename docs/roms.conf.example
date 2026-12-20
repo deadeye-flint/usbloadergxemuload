@@ -12,6 +12,11 @@
 #   roms           Root directory that is scanned for ROM files. May end with
 #                  or without a trailing slash; both are accepted.
 #   cover_fallback Optional. Image shown when no per-ROM cover is found.
+#   art_path       Optional. Art root override, used only when the emulator's
+#                  settings.xml cannot be found/read next to its DOL. The
+#                  covers/ screenshots/ artwork/ logos/ subfolders are assumed
+#                  underneath it. Normally leave this unset — the art folders
+#                  are auto-discovered from the emulator's settings.xml.
 #
 # Notes:
 #   - Lines starting with '#' or ';' are comments. Blank lines are ignored.
@@ -25,6 +30,7 @@
 dol            = sd:/apps/snes9xgx/boot.dol
 roms           = usb:/roms/snes/
 cover_fallback = sd:/apps/usbloader_gx/images/roms/snes.png
+#art_path      = sd:/snes9xgx
 
 [nes]
 dol            = sd:/apps/fceugx/boot.dol

@@ -18,6 +18,7 @@
 #include "settings/CGameStatistics.h"
 #include "settings/CGameCategories.hpp"
 #include "settings/CRomConfig.h"
+#include "settings/RomArtPaths.h"
 #include "settings/GameTitles.h"
 #include "usbloader/usbstorage2.h"
 #include "usbloader/MountGamePartition.h"
@@ -371,6 +372,7 @@ int StartUpProcess::Execute(bool quickGameBoot, bool isBadBoot)
 	// configurable path is planned. Missing file is fine — RomConfig stays empty.
 	char romsConfPath[300];
 	snprintf(romsConfPath, sizeof(romsConfPath), "%sroms.conf", Settings.ConfigPath);
+	ClearRomArtCache();
 	gprintf("\tLoading ROM config...%s\n", RomConfig.Load(romsConfPath) ? "done" : "none");
 
 	// Some settings need to be enabled to boot directly into games

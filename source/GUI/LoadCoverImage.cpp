@@ -3,6 +3,7 @@
 #include "FileOperations/fileops.h"
 #include "settings/CSettings.h"
 #include "settings/CRomConfig.h"
+#include "settings/RomArtPaths.h"
 #include "themes/CTheme.h"
 
 /****************************************************************************
@@ -18,16 +19,36 @@ GuiImageData *LoadCoverImage(struct discHdr *header, bool Prefere3D, bool noCove
 	{
 		GuiImageData *RomCover = NULL;
 		char RomPath[300];
+		const RomSystem *sys = RomConfig.GetSystemForROM(header->path);
 
-		// 1. Per-ROM cover by filename: {ConfigPath}images/roms/{title}.png
-		snprintf(RomPath, sizeof(RomPath), "%simages/roms/%s.png", Settings.ConfigPath, header->title);
-		if (CheckFile(RomPath))
-			RomCover = new (std::nothrow) GuiImageData(RomPath);
+		// 1. Art folder discovered from the emulator (settings.xml) or the
+		//    optional art_path override. Preview type defaults to the cover
+		//    folder for these cover-style views (the selectable RomImageType
+		//    setting from docs/ROM_ARTWORK.md §7 arrives in a later phase).
+		if (sys)
+		{
+			const RomArtFolders &art = GetRomArtFolders(sys);
+			if (!art.cover.empty())
+			{
+				snprintf(RomPath, sizeof(RomPath), "%s%s.png", art.cover.c_str(), header->title);
+				if (CheckFile(RomPath))
+					RomCover = new (std::nothrow) GuiImageData(RomPath);
+			}
+		}
 
-		// 2. Per-system fallback cover from roms.conf
+		// 2. Per-ROM cover by filename: {ConfigPath}images/roms/{title}.png
 		if (!RomCover || !RomCover->GetImage())
 		{
-			const RomSystem *sys = RomConfig.GetSystemForROM(header->path);
+			delete RomCover;
+			RomCover = NULL;
+			snprintf(RomPath, sizeof(RomPath), "%simages/roms/%s.png", Settings.ConfigPath, header->title);
+			if (CheckFile(RomPath))
+				RomCover = new (std::nothrow) GuiImageData(RomPath);
+		}
+
+		// 3. Per-system fallback cover from roms.conf
+		if (!RomCover || !RomCover->GetImage())
+		{
 			if (sys && sys->fallback_cover[0] != '\0' && CheckFile(sys->fallback_cover))
 			{
 				delete RomCover;
@@ -35,7 +56,7 @@ GuiImageData *LoadCoverImage(struct discHdr *header, bool Prefere3D, bool noCove
 			}
 		}
 
-		// 3. Generic no-cover image
+		// 4. Generic no-cover image
 		if (noCover && (!RomCover || !RomCover->GetImage()))
 		{
 			bool romFlag = Prefere3D;
