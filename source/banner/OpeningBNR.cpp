@@ -579,7 +579,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	LoadROMPreviewPng(header, sys, &pngData, &pngSize, Settings.RomImageType);
 
 	CustomBanner *newBanner = new CustomBanner;
-	newBanner->LoadIcon(Resources::GetFile("custom_banner.bnr"), Resources::GetFileSize("custom_banner.bnr"));
+	newBanner->LoadIcon(Resources::GetFile("rom_banner.bnr"), Resources::GetFileSize("rom_banner.bnr"));
 
 	if (pngData)
 	{
@@ -631,7 +631,7 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	LoadROMPreviewPng(header, sys, &pngData, &pngSize, ROM_IMAGE_ARTWORK);
 
 	CustomBanner *banner = new CustomBanner;
-	banner->LoadBanner(Resources::GetFile("custom_banner.bnr"), Resources::GetFileSize("custom_banner.bnr"));
+	banner->LoadBanner(Resources::GetFile("rom_banner.bnr"), Resources::GetFileSize("rom_banner.bnr"));
 	banner->SetBannerPngImage("bg.tpl", Resources::GetFile("gc_banner_bg.png"), Resources::GetFileSize("gc_banner_bg.png"));
 
 	// Platform label: the system name in upper-case (e.g. "NES"), or a generic
