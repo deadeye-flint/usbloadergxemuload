@@ -36,16 +36,10 @@ separate file at `{ConfigPath}GXGameConfig.cfg`. Keyed by game ID.
 | `homebrewapps_path[100]`| `sd:/apps/`                           | Root scanned by homebrew browser     |
 | `LoaderMode`            | `MODE_WIIGAMES`                       | Bitmask of enabled game sources      |
 
-## Planned additions for ROM mode
+## ROM mode config
 
-Two new fields in `CSettings`:
-
-```cpp
-char ROMsConfigPath[150];   // path to roms.conf (emulator map)
-char ROMsCoversPath[100];   // dir for per-ROM cover PNGs
-```
-
-A new config file `{ConfigPath}roms.conf` (plain text, INI-like) would map each
+**Implemented (v1 — fixed paths):** `roms.conf` is a plain-text INI-like file at
+`{ConfigPath}roms.conf` (e.g. `sd:/apps/usbloader_gx/roms.conf`). It maps each
 system name to an emulator DOL path and ROM directory:
 
 ```ini
@@ -59,8 +53,22 @@ dol  = sd:/apps/fceugx/boot.dol
 roms = usb:/roms/nes/
 ```
 
-This file is parsed once at startup (or on demand) and stored in a small
-`std::vector<RomSystem>` struct; no rebuild is needed to add an emulator.
+A full documented example is at `docs/roms.conf.example`. The file is parsed once
+at startup (`StartUpProcess.cpp` → `RomConfig.Load(...)`) into a
+`std::vector<RomSystem>` (`CRomConfig`); no rebuild is needed to add an emulator.
+Per-ROM covers are read from a fixed `{ConfigPath}images/roms/{name}.png`.
+
+**Planned (end goal — not yet done):** make these paths user-configurable from the
+settings menu, backed by two new `CSettings` fields:
+
+```cpp
+char ROMsConfigPath[150];   // path to roms.conf (emulator map)
+char ROMsCoversPath[100];   // dir for per-ROM cover PNGs
+```
+
+with the usual `Save()` / `Load()` serialization and `SetDefault()` defaults
+(pointing at the current fixed locations). Until then the paths above are
+hardcoded.
 
 ## Settings serialization pattern
 

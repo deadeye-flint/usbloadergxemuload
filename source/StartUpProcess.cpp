@@ -17,6 +17,7 @@
 #include "settings/CGameSettings.h"
 #include "settings/CGameStatistics.h"
 #include "settings/CGameCategories.hpp"
+#include "settings/CRomConfig.h"
 #include "settings/GameTitles.h"
 #include "usbloader/usbstorage2.h"
 #include "usbloader/MountGamePartition.h"
@@ -365,6 +366,12 @@ int StartUpProcess::Execute(bool quickGameBoot, bool isBadBoot)
 	gprintf("\tLoading game statistics...%s\n", GameStatistics.Load(Settings.ConfigPath) ? "done" : "failed");
 	gprintf("\tLoading game categories...%s\n", GameCategories.Load(Settings.ConfigPath) ? "done" : "failed");
 	gprintf("\tLoading cached titles...%s\n", GameTitles.ReadCachedTitles(Settings.titlestxt_path) ? "done" : "failed (using default)");
+
+	// ROM launcher map. Fixed path for now ({ConfigPath}roms.conf); a settings-menu
+	// configurable path is planned. Missing file is fine — RomConfig stays empty.
+	char romsConfPath[300];
+	snprintf(romsConfPath, sizeof(romsConfPath), "%sroms.conf", Settings.ConfigPath);
+	gprintf("\tLoading ROM config...%s\n", RomConfig.Load(romsConfPath) ? "done" : "none");
 
 	// Some settings need to be enabled to boot directly into games
 	gprintf("Quick game boot: %s\n", quickGameBoot ? "yes" : "no");

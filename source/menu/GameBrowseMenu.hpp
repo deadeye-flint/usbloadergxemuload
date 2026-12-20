@@ -59,6 +59,8 @@ class GameBrowseMenu : public GuiWindow
 		GuiImageData * btnhomeemunandOver;
 		GuiImageData * btnhomecustom;
 		GuiImageData * btnhomecustomOver;
+		GuiImageData * btnhomerom;
+		GuiImageData * btnhomeromOver;
 		GuiImageData * btnloadermodeOver;
 		GuiImageData * btnsdcardOver;
 		GuiImageData * btnsdcard;
@@ -110,6 +112,8 @@ class GameBrowseMenu : public GuiWindow
 		GuiImage * homeBtnImgEmunandOver;
 		GuiImage * homeBtnImgCustom;
 		GuiImage * homeBtnImgCustomOver;
+		GuiImage * homeBtnImgRom;
+		GuiImage * homeBtnImgRomOver;
 		GuiImage * poweroffBtnImg;
 		GuiImage * poweroffBtnImgOver;
 		GuiImage * sdcardImg;

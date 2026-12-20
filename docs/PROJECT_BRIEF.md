@@ -41,5 +41,19 @@ Use plan mode. Explore the repo and write a concise `CLAUDE.md` (aim for 1-2 pag
 ### Phase 2: argv test (outside the GX source)
 In `tools/argv-test/`, write a small test DOL that mounts SD/USB, builds the HBC-style argument block, and boots a given emulator DOL with a given ROM path. User tests each emulator on hardware and reports: ROM loads / file browser appears / crash.
 
-### Phase 3: implement (only after test results reported)
-Config parser → argv launch path → UI entry for ROMs → artwork. Propose plan and files to touch before editing.
+**Status — superseded/deferred.** The standalone argv-test DOL was not needed as a
+gate: Phase 2 became "build setup" (CI fork + Actions) so implementation could be
+tested incrementally on hardware. The argv contract itself was confirmed from the
+emulator sources (see `docs/LAUNCH.md`). If an emulator ignores argv on real
+hardware, the fix is contained to `BootROM.cpp`.
+
+### Phase 3: implement
+Config parser → argv launch path → UI entry for ROMs → artwork.
+
+**Status — core complete.** All of the above is implemented end-to-end
+(`roms.conf` parser, `BootROM` argv launch, source picker + `DISP_ROMS`
+display-type button with ROM icon, filename-based covers, startup load). Full
+per-file status and deviations: `docs/HOOKS.md`. Remaining work is iteration:
+a settings-menu UI to make the `roms.conf` / cover paths configurable (currently
+fixed), optional skipping of ROMs whose emulator DOL is missing, and on-hardware
+testing.

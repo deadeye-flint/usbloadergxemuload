@@ -63,5 +63,5 @@ class CheckboxPrompt : private PromptWindow, public sigslot::has_slots<>
 		std::vector<GuiCheckbox *> Checkbox;
 };
 
-#define ShowSelectGames(t, cb1, cb2, cb3, cb4, ic) {CheckboxPrompt::Show(t, 0, cb1, cb2, cb3, cb4, 0, 0, ic, true)}
+#define ShowSelectGames(t, cb1, cb2, cb3, cb4, cb5, ic) {CheckboxPrompt::Show(t, 0, cb1, cb2, cb3, cb4, cb5, 0, ic, true)}
 #endif

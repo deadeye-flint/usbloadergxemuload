@@ -15,6 +15,7 @@
 #include "prompts/BannerWindow.hpp"
 #include "prompts/CategorySwitchPrompt.hpp"
 #include "prompts/CheckboxPrompt.hpp"
+#include "homebrewboot/BootROM.h"
 #include "themes/CTheme.h"
 #include "language/gettext.h"
 #include "usbloader/diskspace.h"
@@ -83,6 +84,8 @@ GameBrowseMenu::GameBrowseMenu()
 	btnhomeemunandOver = Resources::GetImageData("menu_button_emunand_over.png");
 	btnhomecustom = Resources::GetImageData("menu_button_custom.png");
 	btnhomecustomOver = Resources::GetImageData("menu_button_custom_over.png");
+	btnhomerom = Resources::GetImageData("menu_button_rom.png");
+	btnhomeromOver = Resources::GetImageData("menu_button_rom_over.png");
 	btnloadermodeOver = Resources::GetImageData("loader_mode_over.png");
 
 	imgfavIcon = Resources::GetImageData("favIcon.png");
@@ -186,6 +189,10 @@ GameBrowseMenu::GameBrowseMenu()
 	homeBtnImgCustom->SetWidescreen(Settings.widescreen);
 	homeBtnImgCustomOver = new GuiImage(btnhomecustomOver);
 	homeBtnImgCustomOver->SetWidescreen(Settings.widescreen);
+	homeBtnImgRom = new GuiImage(btnhomerom);
+	homeBtnImgRom->SetWidescreen(Settings.widescreen);
+	homeBtnImgRomOver = new GuiImage(btnhomeromOver);
+	homeBtnImgRomOver->SetWidescreen(Settings.widescreen);
 	homeBtn = new GuiButton(homeBtnImg, homeBtnImgOver, 0, 3,
 							thInt("489 - home menu btn pos x"), thInt("371 - home menu btn pos y"),
 							trigA, btnSoundOver, btnSoundClick2, 1, homeBtnTT, 15, -30, 1, 5);
@@ -467,6 +474,8 @@ GameBrowseMenu::~GameBrowseMenu()
 	delete btnhomeemunandOver;
 	delete btnhomecustom;
 	delete btnhomecustomOver;
+	delete btnhomerom;
+	delete btnhomeromOver;
 	delete btnloadermodeOver;
 	delete btnsdcardOver;
 	delete btnsdcard;
@@ -518,6 +527,8 @@ GameBrowseMenu::~GameBrowseMenu()
 	delete homeBtnImgEmunandOver;
 	delete homeBtnImgCustom;
 	delete homeBtnImgCustomOver;
+	delete homeBtnImgRom;
+	delete homeBtnImgRomOver;
 	delete poweroffBtnImg;
 	delete poweroffBtnImgOver;
 	delete sdcardImg;
@@ -759,6 +770,12 @@ void GameBrowseMenu::ReloadBrowser(bool firstRun)
 			homeBtnTT->SetText(tr("Displaying EmuNAND games"));
 			homeBtn->SetImage(homeBtnImgEmunand);
 			homeBtn->SetImageOver(homeBtnImgEmunandOver);
+		}
+		else if (Settings.GameDisplayType == DISP_ROMS)
+		{
+			homeBtnTT->SetText(tr("Displaying ROMs"));
+			homeBtn->SetImage(homeBtnImgRom);
+			homeBtn->SetImageOver(homeBtnImgRomOver);
 		}
 		else if (Settings.GameDisplayType == DISP_CUSTOM)
 		{
@@ -1193,6 +1210,8 @@ int GameBrowseMenu::MainLoop()
 			else if (Settings.GameDisplayType == DISP_NAND)
 				Settings.GameDisplayType = DISP_EMUNAND;
 			else if (Settings.GameDisplayType == DISP_EMUNAND)
+				Settings.GameDisplayType = DISP_ROMS;
+			else if (Settings.GameDisplayType == DISP_ROMS)
 			{
 				Settings.GameDisplayType = DISP_CUSTOM;
 				if (Settings.LoaderMode & MODE_WIIGAMES)
@@ -1644,7 +1663,7 @@ int GameBrowseMenu::MainLoop()
 		}
 
 		// Fixes EmuNAND being on line 3
-		int choice = ShowSelectGames(tr("Select Game Sources"), tr("Wii"), tr("NAND"), tr("EmuNAND"), tr("GameCube"), Settings.LoaderMode);
+		int choice = ShowSelectGames(tr("Select Game Sources"), tr("Wii"), tr("NAND"), tr("EmuNAND"), tr("GameCube"), tr("ROMs"), Settings.LoaderMode);
 		if (choice != CheckedNone && choice != Settings.LoaderMode)
 		{
 			Settings.LoaderMode = choice;
@@ -1904,6 +1923,15 @@ int GameBrowseMenu::OpenClickedGame(struct discHdr *header)
 {
 	int choice = -1;
 	int oldFavLevel = 0;
+
+	// ROM entries launch straight into their emulator via argv; they have no
+	// Wii/GC game window, banner, or save handling.
+	if (header->type == TYPE_GAME_ROM)
+	{
+		if (BootROM(header) < 0)
+			WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check roms.conf and that the emulator DOL exists."), tr("OK"));
+		return 0;
+	}
 
 	if (searchBar)
 	{

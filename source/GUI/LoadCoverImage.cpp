@@ -2,6 +2,7 @@
 #include "usbloader/disc.h"
 #include "FileOperations/fileops.h"
 #include "settings/CSettings.h"
+#include "settings/CRomConfig.h"
 #include "themes/CTheme.h"
 
 /****************************************************************************
@@ -11,6 +12,51 @@ GuiImageData *LoadCoverImage(struct discHdr *header, bool Prefere3D, bool noCove
 {
 	if (!header)
 		return NULL;
+
+	// ROMs have no GameTDB ID; covers are looked up by filename instead.
+	if (header->type == TYPE_GAME_ROM)
+	{
+		GuiImageData *RomCover = NULL;
+		char RomPath[300];
+
+		// 1. Per-ROM cover by filename: {ConfigPath}images/roms/{title}.png
+		snprintf(RomPath, sizeof(RomPath), "%simages/roms/%s.png", Settings.ConfigPath, header->title);
+		if (CheckFile(RomPath))
+			RomCover = new (std::nothrow) GuiImageData(RomPath);
+
+		// 2. Per-system fallback cover from roms.conf
+		if (!RomCover || !RomCover->GetImage())
+		{
+			const RomSystem *sys = RomConfig.GetSystemForROM(header->path);
+			if (sys && sys->fallback_cover[0] != '\0' && CheckFile(sys->fallback_cover))
+			{
+				delete RomCover;
+				RomCover = new (std::nothrow) GuiImageData(sys->fallback_cover);
+			}
+		}
+
+		// 3. Generic no-cover image
+		if (noCover && (!RomCover || !RomCover->GetImage()))
+		{
+			bool romFlag = Prefere3D;
+			for (int i = 0; i < 2; ++i)
+			{
+				delete RomCover;
+				RomCover = Resources::GetImageData(romFlag ? "nocover.png" : "nocoverFlat.png");
+				if (RomCover && RomCover->GetImage())
+					break;
+				romFlag = !romFlag;
+			}
+		}
+
+		if (RomCover && !RomCover->GetImage())
+		{
+			delete RomCover;
+			RomCover = NULL;
+		}
+		return RomCover;
+	}
+
 	GuiImageData *Cover = NULL;
 	char ID3[4] = {};
 	char IDfull[7];

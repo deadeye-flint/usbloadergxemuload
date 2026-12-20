@@ -1,0 +1,42 @@
+# roms.conf — emulator / ROM map for USB Loader GX ROM launcher mode
+#
+# Copy this file to:   {device}:/apps/usbloader_gx/roms.conf
+# e.g.                 sd:/apps/usbloader_gx/roms.conf
+#
+# One [section] per emulated system. The section name is the system's short
+# id; it also supplies the 2-letter prefix used in each ROM's synthetic game
+# id (e.g. "snes" -> "SN...").
+#
+# Keys (case-insensitive, one "key = value" per line):
+#   dol            Full path to the emulator DOL that will be launched.
+#   roms           Root directory that is scanned for ROM files. May end with
+#                  or without a trailing slash; both are accepted.
+#   cover_fallback Optional. Image shown when no per-ROM cover is found.
+#
+# Notes:
+#   - Lines starting with '#' or ';' are comments. Blank lines are ignored.
+#   - Values run to the end of the line, so do NOT put inline comments after
+#     a value (e.g. "roms = usb:/roms/snes   # bad" would include the comment).
+#   - Paths use libogc device prefixes: sd:/  usb:/
+#   - Only files with known ROM extensions are listed (sfc/smc/fig/swc,
+#     nes/fds/unf/unif/nez, gb/gbc/sgb/gba/agb, md/smd/gen/bin/sms/gg/sg, zip).
+
+[snes]
+dol            = sd:/apps/snes9xgx/boot.dol
+roms           = usb:/roms/snes/
+cover_fallback = sd:/apps/usbloader_gx/images/roms/snes.png
+
+[nes]
+dol            = sd:/apps/fceugx/boot.dol
+roms           = usb:/roms/nes/
+cover_fallback = sd:/apps/usbloader_gx/images/roms/nes.png
+
+[gba]
+dol            = sd:/apps/vbagx/boot.dol
+roms           = usb:/roms/gba/
+cover_fallback = sd:/apps/usbloader_gx/images/roms/gba.png
+
+[genesis]
+dol            = sd:/apps/genplus/boot.dol
+roms           = usb:/roms/genesis/
+cover_fallback = sd:/apps/usbloader_gx/images/roms/genesis.png

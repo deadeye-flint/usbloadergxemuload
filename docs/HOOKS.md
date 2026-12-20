@@ -1,21 +1,29 @@
 # Hook points for ROM launcher mode
 
-This document lists the exact files and locations to touch for Phase 3.
-Make no changes until Phase 2 (argv test) results are confirmed.
+This document lists the exact files and locations touched for Phase 3, with the
+implemented status and any deviations from the original sketch. The Phase 3 core
+is complete; sections below are annotated with ✅ / deviation notes.
 
 ---
 
-## 1. New type and mode constants
+## 1. New type and mode constants — IMPLEMENTED
 
 **File:** `source/settings/SettingsEnums.h`
 
 ```cpp
-// In the TYPE_GAME_* enum, add:
+// In the TYPE_GAME_* enum:
 TYPE_GAME_ROM = 0x10
 
-// In the MODE_* enum, add:
+// In the MODE_* enum:
 MODE_ROMS = 0x10
+
+// In the DISP_* enum (added for the display-type button, see §8):
+DISP_ROMS = 0x10
 ```
+
+`DISP_ROMS` mirrors `MODE_ROMS` on purpose: `GameDisplayType` is passed straight
+into `GetGameListHeaders()` (`GameList.cpp:487`), so the value `0x10` lazy-loads
+the ROM list with no extra filter code.
 
 ---
 
@@ -89,35 +97,54 @@ GameTDB, so ROM names render and name-sort correctly with no extra work.
 
 ---
 
-## 4. Loader mode picker
+## 4. Loader mode picker — IMPLEMENTED
 
 **File:** `source/menu/GameBrowseMenu.cpp` ~line 1647
 
-`loaderModeBtn` click handler calls `ShowSelectGames(...)`. Add a 5th entry for ROMs:
+`loaderModeBtn` click handler calls `ShowSelectGames(...)`, now with a 5th entry:
 ```cpp
 int choice = ShowSelectGames(tr("Select Game Sources"),
     tr("Wii"), tr("NAND"), tr("EmuNAND"), tr("GameCube"), tr("ROMs"),
     Settings.LoaderMode);
 ```
 
-`ShowSelectGames` is in `source/prompts/CheckboxPrompt.cpp` — add the 5th parameter
-there too.
+The `ShowSelectGames` **macro** (in `source/prompts/CheckboxPrompt.hpp`) was
+extended to take a 5th checkbox and pass it through as `chbx5`. No change to
+`CheckboxPrompt.cpp` was needed — `Show()` already supported up to 6 boxes. The
+bit mapping lines up automatically: the 5th checkbox is `CheckedBox5 = 0x10` and
+`GetChoice()` sets `1 << 4 = 0x10 = MODE_ROMS`.
+
+`loaderModeBtn` keeps its static `loader_mode.png` icon — it opens the
+multi-select picker, so it does not represent a single source. The per-source
+ROM icon lives on the display-type button instead (see §8).
 
 ---
 
-## 5. ROM launch path
+## 5. ROM launch path — IMPLEMENTED
 
-**File:** `source/menu/GameBrowseMenu.cpp` — `OpenClickedGame()` ~line 1903
+**File:** `source/menu/GameBrowseMenu.cpp` — `OpenClickedGame()`
 
-Before the existing `GameWindow::BootGame(header)` call, intercept ROM entries:
+ROM entries are intercepted at the **top** of `OpenClickedGame()`, before any of
+the Wii/GC game-window, banner, or save handling runs:
 ```cpp
 int GameBrowseMenu::OpenClickedGame(struct discHdr *header)
 {
+    int choice = -1;
+    int oldFavLevel = 0;
+
     if (header->type == TYPE_GAME_ROM)
-        return BootROM(header);
+    {
+        if (BootROM(header) < 0)
+            WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check roms.conf and that the emulator DOL exists."), tr("OK"));
+        return 0;
+    }
     // … existing code
 }
 ```
+
+**Deviation:** returns `0` (the function's normal return value, ignored by callers)
+rather than `BootROM`'s result, and shows a `WindowPrompt` on failure instead of
+silently bailing. On success `BootROM` does not return (the emulator boots).
 
 **New function** `BootROM(discHdr *header)` (in a new `source/homebrewboot/BootROM.cpp`):
 ```cpp
@@ -157,31 +184,48 @@ int BootROM(struct discHdr *header)
 
 ---
 
-## 6. ROM cover loading
+## 6. ROM cover loading — IMPLEMENTED
 
 **File:** `source/GUI/LoadCoverImage.cpp`
 
-After the existing game-ID-based lookup fails, add a ROM-specific branch:
-```cpp
-if (header->type == TYPE_GAME_ROM)
-{
-    // try {rom_covers_path}/{rom_basename}.png
-    // fall back to per-system fallback image from roms.conf
-}
-```
+A ROM branch at the **top** of `LoadCoverImage()` returns early for
+`TYPE_GAME_ROM` (the GameTDB-ID lookup can't match a synthetic ROM id anyway).
+Lookup order:
+1. Per-ROM cover `{ConfigPath}images/roms/{title}.png` (title = filename without
+   extension, i.e. `header->title`)
+2. Per-system `fallback_cover` from `roms.conf` (via `RomConfig.GetSystemForROM`)
+3. Generic `nocover.png` / `nocoverFlat.png`
+
+**Deviation:** the per-ROM cover folder is a fixed `{ConfigPath}images/roms/` for
+now (no `ROMsCoversPath` setting yet — see §7). All views (list, grid, carousel,
+banner grid, detail) render through `LoadCoverImage`, so covers appear everywhere.
+Likewise all views show the ROM name because `GameTitles.GetTitle(discHdr*)` falls
+back to `header->title` for ids not in GameTDB.
 
 ---
 
-## 7. Settings persistence
+## 7. Settings persistence / startup load — PARTIAL (fixed path for now)
 
-**File:** `source/settings/CSettings.h` — add:
+**Current (v1):** `roms.conf` is loaded from a **fixed path** at startup.
+
+**File:** `source/StartUpProcess.cpp` — right after the cached-titles load:
 ```cpp
-char ROMsConfigPath[150];
-char ROMsCoversPath[100];
+char romsConfPath[300];
+snprintf(romsConfPath, sizeof(romsConfPath), "%sroms.conf", Settings.ConfigPath);
+gprintf("\tLoading ROM config...%s\n", RomConfig.Load(romsConfPath) ? "done" : "none");
 ```
+`ConfigPath` is `{BootDevice}/apps/usbloader_gx/` (`CSettings.cpp:47`), so the file
+lives at e.g. `sd:/apps/usbloader_gx/roms.conf`. A missing file is harmless
+(`Load()` returns false, `RomConfig` stays empty — no ROMs listed, app still boots).
 
-**File:** `source/settings/CSettings.cpp` — add matching `fprintf`/`sscanf` pairs
-in `Save()` and `Load()`, and defaults in `SetDefault()`.
+**Deviation from original sketch:** the planned `CSettings` fields
+(`ROMsConfigPath`, `ROMsCoversPath`) were **not** added yet — the path is hardcoded
+to keep v1 simple. The per-ROM cover folder is likewise fixed at
+`{ConfigPath}images/roms/` (see §6).
+
+**End goal (not yet done):** make the config path (and cover path) configurable
+from the in-app settings menu, persisted via `CSettings` `Save()`/`Load()` with
+defaults in `SetDefault()`. This is the main remaining iteration.
 
 ---
 
@@ -205,9 +249,22 @@ Themes only *override* a registered resource by shipping an SD file of the same
 name; the baseline always comes from `filelist.h`. So new icons live in `filelist.h`,
 not in a theme folder.
 
-**Status:** `menu_button_rom.png` and `menu_button_rom_over.png` are added to
-`data/images/` and registered in `filelist.h`. The source wiring (loading the icon
-and showing it on the loader-mode button, §4) is pending.
+**Status: IMPLEMENTED.** `menu_button_rom.png` / `menu_button_rom_over.png` are in
+`data/images/` and registered in `filelist.h` (includes + resource-table rows).
+
+**Where the icon is used (clarified):** the ROM icon belongs to the **display-type
+button** (`homeBtn`), not `loaderModeBtn`. `homeBtn` cycles through single sources
+(Wii → GC → NAND → EmuNAND → ROMs → Custom) and shows a matching `menu_button_*`
+icon for each; `loaderModeBtn` only opens the multi-select picker and stays static.
+
+Source wiring in `GameBrowseMenu.cpp` / `.hpp`:
+- new `GuiImageData *btnhomerom/btnhomeromOver` loaded via
+  `Resources::GetImageData("menu_button_rom.png" / "..._over.png")`
+- new `GuiImage *homeBtnImgRom/homeBtnImgRomOver` (widescreen-aware)
+- a `DISP_ROMS` branch in the icon/tooltip setter ("Displaying ROMs")
+- `DISP_ROMS` inserted into the `homeBtn` cycle (between `DISP_EMUNAND` and
+  `DISP_CUSTOM`)
+- matching `delete`s in the destructor
 
 ---
 
@@ -215,13 +272,16 @@ and showing it on the loader-mode button, §4) is pending.
 
 | File | Change | Status |
 |------|--------|--------|
-| `settings/SettingsEnums.h` | +`TYPE_GAME_ROM`, `MODE_ROMS` | ✅ done |
+| `settings/SettingsEnums.h` | +`TYPE_GAME_ROM`, `MODE_ROMS`, `DISP_ROMS` | ✅ done |
 | `themes/filelist.h` | +`menu_button_rom(.png/_over.png)` include + resource table rows | ✅ done |
-| `settings/CRomConfig.cpp/h` | **new** — parses `roms.conf`; global instance `RomConfig` | ✅ done (not yet loaded at startup) |
+| `settings/CRomConfig.cpp/h` | **new** — parses `roms.conf`; global instance `RomConfig` | ✅ done |
 | `usbloader/GameList.cpp/h` | +`RomHeaderList`, `InternalReadROMList()`, `isRomFile()`; lazy-loaded in `GetGameListHeaders()` under `MODE_ROMS` | ✅ done |
-| `settings/CSettings.h/cpp` | +`ROMsConfigPath`, `ROMsCoversPath` fields; call `RomConfig.Load()` at startup | ⬜ pending |
-| `homebrewboot/BootROM.cpp/h` | **new** — ROM launch via argv | ⬜ pending |
-| `menu/GameBrowseMenu.cpp` | +ROM branch in `OpenClickedGame()`, loader mode picker | ⬜ pending |
-| `prompts/CheckboxPrompt.cpp/h` | +5th "ROMs" option in `ShowSelectGames()` | ⬜ pending |
-| `GUI/LoadCoverImage.cpp` | +ROM filename-based cover lookup | ⬜ pending |
+| `homebrewboot/BootROM.cpp/h` | **new** — ROM launch via argv | ✅ done |
+| `menu/GameBrowseMenu.cpp/hpp` | ROM branch in `OpenClickedGame()`; 5th picker option; `DISP_ROMS` display-type + ROM icon on `homeBtn` | ✅ done |
+| `prompts/CheckboxPrompt.hpp` | `ShowSelectGames` macro extended with a 5th checkbox (`chbx5`) | ✅ done |
+| `GUI/LoadCoverImage.cpp` | +ROM filename-based cover lookup | ✅ done |
+| `StartUpProcess.cpp` | `RomConfig.Load("{ConfigPath}roms.conf")` at startup (fixed path) | ✅ done |
+| `settings/CSettings.h/cpp` | configurable `ROMsConfigPath` / `ROMsCoversPath` + settings-menu UI | ⬜ pending (end goal) |
 | `Makefile` | `source/settings`, `source/usbloader`, `source/homebrewboot` already in `SOURCES`; new `.cpp` files auto-compiled via `wildcard`, no edit needed | ✅ n/a |
+
+Example config committed at `docs/roms.conf.example`.

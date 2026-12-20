@@ -1,0 +1,66 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <gctypes.h>
+
+#include "BootROM.h"
+#include "BootHomebrew.h"
+#include "settings/CRomConfig.h"
+#include "FileOperations/fileops.h"
+#include "gecko.h"
+
+int BootROM(struct discHdr *header)
+{
+	if (!header)
+		return -1;
+
+	// Full ROM path was stored directly in header->path by InternalReadROMList().
+	const RomSystem *sys = RomConfig.GetSystemForROM(header->path);
+	if (!sys)
+	{
+		gprintf("BootROM: no emulator configured for '%s'\n", header->path);
+		return -1;
+	}
+
+	u8 *buffer = NULL;
+	u32 filesize = 0;
+	LoadFileToMem(sys->dol, &buffer, &filesize);
+	if (!buffer)
+	{
+		gprintf("BootROM: failed to load emulator DOL '%s'\n", sys->dol);
+		return -1;
+	}
+
+	FreeHomebrewBuffer();
+	CopyHomebrewMemory(buffer, 0, filesize);
+	free(buffer);
+
+	// GX emulators expect two args: ROM directory (no trailing slash) then
+	// filename. See docs/LAUNCH.md "GX emulator argv conventions".
+	char dir[260];
+	char filename[256];
+	strncpy(dir, header->path, sizeof(dir) - 1);
+	dir[sizeof(dir) - 1] = '\0';
+
+	char *slash = strrchr(dir, '/');
+	if (slash)
+	{
+		strncpy(filename, slash + 1, sizeof(filename) - 1);
+		filename[sizeof(filename) - 1] = '\0';
+		*slash = '\0';
+	}
+	else
+	{
+		strncpy(filename, dir, sizeof(filename) - 1);
+		filename[sizeof(filename) - 1] = '\0';
+		dir[0] = '\0';
+	}
+
+	AddBootArgument(sys->dol);   // argv[0] = DOL path
+	AddBootArgument(dir);        // argv[1] = ROM directory
+	AddBootArgument(filename);   // argv[2] = ROM filename
+
+	gprintf("BootROM: '%s' dir='%s' file='%s'\n", sys->dol, dir, filename);
+
+	return BootHomebrewFromMem();
+}
