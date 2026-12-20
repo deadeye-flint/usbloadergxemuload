@@ -119,7 +119,57 @@ def rom_banner(b):
     b.set_geo("HBPicSha", size=(220, 150))
 
 
+# ---------------------------------------------------------------------------
+# inspection (so later sessions can see current geometry before editing)
+# ---------------------------------------------------------------------------
+def dump_brlyt(path):
+    """Print the pane tree of one .brlyt with geometry, in section (z) order.
+
+    Coordinate conventions (confirmed from the stock banner):
+      * origin 4 = centre; T is the pane centre offset from its parent centre.
+      * +x = right, +y = UP  (so a lower pane has a negative y).
+      * z-order = section order: a pane drawn later renders ON TOP.
+      * icon canvas 128x96 (Wii channel icon); banner canvas ~608x456.
+    """
+    d = open(path, "rb").read()
+    b = Brlyt(d)
+    print("== %s  (%d sections, %d bytes)" % (path, len(b.sections), len(d)))
+    depth = 0
+    for i, s in enumerate(b.sections):
+        if s.magic == b"pae1":
+            depth -= 1
+        if s.magic in PANE_MAGICS:
+            dd = s.data
+            vis = dd[8] & 1
+            tx, ty, tz = struct.unpack_from(">fff", dd, 8 + 0x1C)
+            sx, sy = struct.unpack_from(">ff", dd, 8 + 0x34)
+            w, h = struct.unpack_from(">ff", dd, 8 + 0x3C)
+            print("  [%2d] %s%-4s %-16s vis=%d T=(%.0f,%.0f) S=(%.2f,%.2f) WH=(%.0f,%.0f)"
+                  % (i, "  " * depth, s.magic.decode(), s.name, vis, tx, ty, sx, sy, w, h))
+        if s.magic == b"pas1":
+            depth += 1
+
+
+USAGE = (
+    "usage:\n"
+    "  rom_banner_layout.py dump   <unpacked_dir|file.brlyt>   # inspect geometry\n"
+    "  rom_banner_layout.py <src_unpacked_dir> <dst_unpacked_dir>  # apply ROM layout\n"
+)
+
+
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "dump":
+        target = sys.argv[2]
+        if os.path.isdir(target):
+            for lyt in ("icon/arc/blyt/icon.brlyt", "banner/arc/blyt/banner.brlyt"):
+                p = os.path.join(target, lyt)
+                if os.path.exists(p):
+                    dump_brlyt(p)
+        else:
+            dump_brlyt(target)
+        return
+    if len(sys.argv) != 3:
+        print(USAGE); sys.exit(1)
     src, dst = sys.argv[1], sys.argv[2]
     if os.path.exists(dst):
         shutil.rmtree(dst)
