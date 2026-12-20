@@ -22,15 +22,18 @@ GuiImageData *LoadCoverImage(struct discHdr *header, bool Prefere3D, bool noCove
 		const RomSystem *sys = RomConfig.GetSystemForROM(header->path);
 
 		// 1. Art folder discovered from the emulator (settings.xml) or the
-		//    optional art_path override. Preview type defaults to the cover
-		//    folder for these cover-style views (the selectable RomImageType
-		//    setting from docs/ROM_ARTWORK.md §7 arrives in a later phase).
+		//    optional art_path override. Settings.RomImageType selects which of
+		//    the three folders feeds these cover-style views (docs/ROM_ARTWORK.md §7).
 		if (sys)
 		{
 			const RomArtFolders &art = GetRomArtFolders(sys);
-			if (!art.cover.empty())
+			const std::string *folder =
+				(Settings.RomImageType == ROM_IMAGE_COVER)   ? &art.cover :
+				(Settings.RomImageType == ROM_IMAGE_ARTWORK) ? &art.artwork :
+				                                               &art.screenshot;
+			if (!folder->empty())
 			{
-				snprintf(RomPath, sizeof(RomPath), "%s%s.png", art.cover.c_str(), header->title);
+				snprintf(RomPath, sizeof(RomPath), "%s%s.png", folder->c_str(), header->title);
 				if (CheckFile(RomPath))
 					RomCover = new (std::nothrow) GuiImageData(RomPath);
 			}

@@ -1,8 +1,8 @@
 # ROM artwork & channel banners — implementation plan
 
-Status: **phases 1–2 implemented** (resolver + cover lookup, §9.1; banner
-composition + BannerAsync hook + fallback reverted, §9.2). Phases 3–5 not
-started.
+Status: **phases 1–3 implemented** (resolver + cover lookup, §9.1; banner
+composition + BannerAsync hook + fallback reverted, §9.2; preview-type setting,
+§9.3). Phases 4–5 not started.
 
 Goal: make ROM entries render as animated Wii channels in the existing banner
 grid ("channel") view, composed from standard artwork, and also feed the cover
@@ -207,12 +207,30 @@ else if (InUse->header->type == TYPE_GAME_ROM)
 
 ---
 
-## 7. Settings: preview image type
+## 7. Settings: preview image type — IMPLEMENTED
 
-Mirror the emulators' *Settings → Menu → Preview Image*. Add
-`Settings.RomImageType` (enum: COVER / SCREENSHOT / ARTWORK; default
-SCREENSHOT for the channel look) in `CSettings`, persisted in the config, with
-a toggle in the GUI settings menu. Both §4a and §4b read it.
+Mirror the emulators' *Settings → Menu → Preview Image*. `Settings.RomImageType`
+(enum `ROM_IMAGE_SCREENSHOT` / `ROM_IMAGE_COVER` / `ROM_IMAGE_ARTWORK` in
+`SettingsEnums.h`; default SCREENSHOT for the channel look) lives in `CSettings`,
+persisted via `Save()`/`Load()` with the default in `SetDefault()`, and is
+toggled from **Settings → Banner Settings → "ROM Preview Image"**
+(`BannerSettingsMenu.cpp`).
+
+The selected type is tried **first**, then the remaining two folders as
+fallback (shared `LoadROMPreviewPng` helper in `OpeningBNR.cpp`).
+
+**Deviation from the original sketch** ("both §4a and §4b read it"): the setting
+governs the **cover-style views (§4a `LoadCoverImage`) and the channel-grid icon
+(§4b `CreateROMIcon`)** — i.e. the browsing surface. The **detail-window banner
+(§4b `CreateROMBanner`) is fixed to artwork-first** regardless of the setting, so
+the close-up view always shows the richest art (per the request that the detail
+window use the `artwork/` folder). Everything else respects the toggle.
+
+Logo overlay: the channel icon shows `logos/<title>.png` in the `HBLogo.tpl`
+pane when present. When absent it keeps the neutral `gc_icon_bg.png` backdrop
+(same as the GC icon) — `CustomBanner` can only hide *banner* panes
+(`SetBannerPaneVisible` → `layout_banner`), not *icon* panes, so the pane cannot
+simply be hidden.
 
 ---
 
@@ -258,7 +276,12 @@ once composition is live.
    keyed by `header->id`, which is now a **deterministic hash of the ROM title**
    (GameList.cpp) so ranks persist across sessions. A dedicated `rom_banner.bnr`
    template is phase 4.
-3. **Preview-type setting** (§7) + logo overlay polish.
+3. ✅ **Preview-type setting** (§7) + logo overlay polish.
+   `Settings.RomImageType` in `CSettings` (default SCREENSHOT), toggled from
+   Banner Settings; drives `LoadCoverImage` (§4a) and `CreateROMIcon` (§4b icon);
+   the detail banner stays artwork-first. Logo overlay already composed in the
+   icon (phase 2); icon panes cannot be hidden, so the `gc_icon_bg` backdrop is
+   kept when no logo exists.
 4. **Dedicated `rom_banner.bnr`** template (§6).
 5. (Later, separate feature) screenscraper.fr downloader — reuse
    `downloadfile()`/`https.c` only; `ImageDownloader` itself is GameTDB-specific

@@ -512,12 +512,12 @@ CustomBanner *OpeningBNR::CreateGCIcon(const discHdr *header)
 }
 
 //! Load the best available preview PNG for a ROM into a freshly malloc'd buffer.
-//! Lookup order mirrors the ROM branch of LoadCoverImage. preferArtwork picks
-//! the artwork folder first (detail-window banner); otherwise the screenshot is
-//! preferred for the channel look (see docs/ROM_ARTWORK.md §4b). The art folders
-//! come from the emulator's settings.xml (or the art_path override).
-//! Caller must free() *buffer. Returns true and fills *buffer/*size on success.
-static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **buffer, u32 *size, bool preferArtwork)
+//! Lookup order mirrors the ROM branch of LoadCoverImage. primaryType (a
+//! ROM_IMAGE_* value) is tried first, then the remaining two folders; this is
+//! how the Settings.RomImageType preference feeds the artwork (docs/ROM_ARTWORK.md
+//! §7). The art folders come from the emulator's settings.xml (or the art_path
+//! override). Caller must free() *buffer. Returns true and fills *buffer/*size.
+static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **buffer, u32 *size, int primaryType)
 {
 	char path[300];
 	*buffer = NULL;
@@ -526,15 +526,16 @@ static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **
 	if (sys)
 	{
 		const RomArtFolders &art = GetRomArtFolders(sys);
+		const std::string *all[3] = { &art.screenshot, &art.cover, &art.artwork };
+		int primIdx = (primaryType == ROM_IMAGE_COVER) ? 1 : (primaryType == ROM_IMAGE_ARTWORK) ? 2 : 0;
+
 		const std::string *folders[3];
-		if (preferArtwork)
-		{
-			folders[0] = &art.artwork; folders[1] = &art.cover; folders[2] = &art.screenshot;
-		}
-		else
-		{
-			folders[0] = &art.screenshot; folders[1] = &art.cover; folders[2] = &art.artwork;
-		}
+		folders[0] = all[primIdx];
+		int k = 1;
+		for (int i = 0; i < 3; ++i)
+			if (i != primIdx)
+				folders[k++] = all[i];
+
 		for (int i = 0; i < 3; ++i)
 		{
 			if (folders[i]->empty())
@@ -575,7 +576,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 
 	u8 *pngData = NULL;
 	u32 pngSize = 0;
-	LoadROMPreviewPng(header, sys, &pngData, &pngSize, false); // screenshot first
+	LoadROMPreviewPng(header, sys, &pngData, &pngSize, Settings.RomImageType);
 
 	CustomBanner *newBanner = new CustomBanner;
 	newBanner->LoadIcon(Resources::GetFile("custom_banner.bnr"), Resources::GetFileSize("custom_banner.bnr"));
@@ -625,7 +626,9 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 
 	u8 *pngData = NULL;
 	u32 pngSize = 0;
-	LoadROMPreviewPng(header, sys, &pngData, &pngSize, true); // artwork first
+	// The detail window always favours the richest art (full artwork), independent
+	// of Settings.RomImageType which governs the grid/cover views.
+	LoadROMPreviewPng(header, sys, &pngData, &pngSize, ROM_IMAGE_ARTWORK);
 
 	CustomBanner *banner = new CustomBanner;
 	banner->LoadBanner(Resources::GetFile("custom_banner.bnr"), Resources::GetFileSize("custom_banner.bnr"));

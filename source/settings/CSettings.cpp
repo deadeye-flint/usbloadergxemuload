@@ -201,6 +201,7 @@ void CSettings::SetDefault()
 	BannerProjectionWidth = (Settings.widescreen ? (Settings.PAL50 ? 616 : 620.0f) : 608.0f);
 	BannerProjectionHeight = (Settings.PAL50 ? 448.0f : (NTSC ? 470.0f : 464.0f));
 	GCBannerScale = 1.5f;
+	RomImageType = ROM_IMAGE_SCREENSHOT;
 	GameCubeMode = GC_MODE_NINTENDONT;
 	GameCubeSource = AUTO;
 	MultiDiscPrompt = OFF;
@@ -482,6 +483,7 @@ bool CSettings::Save()
 	fprintf(file, "BannerProjectionWidth = %g\n", BannerProjectionWidth);
 	fprintf(file, "BannerProjectionHeight = %g\n", BannerProjectionHeight);
 	fprintf(file, "GCBannerScale = %g\n", GCBannerScale);
+	fprintf(file, "RomImageType = %d\n", RomImageType);
 	fprintf(file, "GameCubePath = %s\n", GameCubePath);
 	fprintf(file, "GameCubeSDPath = %s\n", GameCubeSDPath);
 	fprintf(file, "GameCubeMode = %d\n", GameCubeMode);
@@ -1034,6 +1036,11 @@ bool CSettings::SetSetting(char *name, char *value)
 	else if (strcmp(name, "GCBannerScale") == 0)
 	{
 		GCBannerScale = atof(value);
+		return true;
+	}
+	else if (strcmp(name, "RomImageType") == 0)
+	{
+		RomImageType = atoi(value);
 		return true;
 	}
 	else if (strcmp(name, "ParentalBlocks") == 0)

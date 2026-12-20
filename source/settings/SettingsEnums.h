@@ -42,6 +42,15 @@ enum
 	DISP_ROMS			= 0x10
 };
 
+//! Which emulator art folder feeds the ROM cover/grid views and channel icons.
+enum
+{
+	ROM_IMAGE_SCREENSHOT,
+	ROM_IMAGE_COVER,
+	ROM_IMAGE_ARTWORK,
+	ROM_IMAGE_MAX
+};
+
 enum
 {
 	EMUNAND_OFF,
