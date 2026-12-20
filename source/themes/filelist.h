@@ -113,6 +113,8 @@
 #include "menu_button_gc_over_png.h"
 #include "menu_button_nand_png.h"
 #include "menu_button_nand_over_png.h"
+#include "menu_button_rom_png.h"
+#include "menu_button_rom_over_png.h"
 #include "menu_button_over_png.h"
 #include "microphone_png.h"
 #include "microphoneR_png.h"
@@ -325,6 +327,8 @@ RecourceFile Resources::RecourceFiles[] =
 	{"menu_button_gc_over.png", menu_button_gc_over_png, menu_button_gc_over_png_size, NULL, 0},
 	{"menu_button_nand.png", menu_button_nand_png, menu_button_nand_png_size, NULL, 0},
 	{"menu_button_nand_over.png", menu_button_nand_over_png, menu_button_nand_over_png_size, NULL, 0},
+	{"menu_button_rom.png", menu_button_rom_png, menu_button_rom_png_size, NULL, 0},
+	{"menu_button_rom_over.png", menu_button_rom_over_png, menu_button_rom_over_png_size, NULL, 0},
 	{"menu_button_over.png", menu_button_over_png, menu_button_over_png_size, NULL, 0},
 	{"microphone.png", microphone_png, microphone_png_size, NULL, 0},
 	{"microphoneR.png", microphoneR_png, microphoneR_png_size, NULL, 0},

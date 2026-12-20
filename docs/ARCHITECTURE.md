@@ -84,3 +84,8 @@ Global singleton. Key fields:
 - C-style string handling (`snprintf`, `memcpy`) is normal in this codebase.
 - GUI widgets heap-allocated, manually deleted in destructors.
 - Menu functions return `MENU_*` integer constants defined in `menus.h`.
+- Image resources: PNGs in `data/images/` are compiled into embedded `*_png.h`
+  headers at build time, then must be hand-registered in `source/themes/filelist.h`
+  (include + resource-table row) to be reachable via `Resources::GetImageData("name.png")`.
+  Themes only override registered resources; the default lives in `filelist.h`.
+  See `docs/HOOKS.md` §8.

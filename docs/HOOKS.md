@@ -19,45 +19,73 @@ MODE_ROMS = 0x10
 
 ---
 
-## 2. ROM config parser (new file)
+## 2. ROM config parser (new file) — IMPLEMENTED
 
 **File:** `source/settings/CRomConfig.cpp/h`
 
-Parses `roms.conf`. Produces a `std::vector<RomSystem>`:
+Parses `roms.conf` (INI-like; `[section]` per system, `dol`/`roms`/`cover_fallback`
+keys). Produces a `std::vector<RomSystem>`:
 ```cpp
 struct RomSystem {
-    char name[32];       // "snes", "nes", …
-    char dol[150];       // path to emulator DOL
-    char roms_path[150]; // root directory of ROMs for this system
+    char name[32];        // "snes", "nes", …
+    char dol[150];        // path to emulator DOL
+    char roms_path[150];  // root directory of ROMs for this system
     char fallback_cover[150];
 };
 ```
-Singleton instance, loaded once at startup alongside `CSettings`.
+
+**Deviation from original sketch:** uses a **global instance** `extern CRomConfig RomConfig;`
+(matching the existing `GameStatistics` / `Settings` convention), **not** the static
+`CRomConfig::GetSystemForROM(...)` call shown in section 5 below. Public API:
+- `bool Load(const char *path)` — clears and reparses; returns false if the file is missing
+- `void RemoveAll()`
+- `u32 Count()` / `const RomSystem *GetSystem(u32 index)`
+- `const RomSystem *GetSystemByName(const char *name)` — case-insensitive
+- `const RomSystem *GetSystemForROM(const char *rompath)` — matches the system whose
+  `roms_path` is a path-prefix of the ROM path (tolerant of a trailing slash)
+
+**Not yet wired to startup.** `Load()` is called by nobody yet; the startup load
+belongs with the `CSettings` path step (section 7) so it can use `Settings.ROMsConfigPath`
+instead of a hardcoded path.
 
 ---
 
-## 3. Game list population
+## 3. Game list population — IMPLEMENTED
 
-**File:** `source/usbloader/GameList.cpp`
+**File:** `source/usbloader/GameList.cpp` / `.h`
 
-Add a new private method:
+ROM headers are kept in their **own member vector**, not mixed into `FullGameList`:
 ```cpp
-void GameList::InternalReadROMList();
+std::vector<struct discHdr> RomHeaderList;   // in GameList
+void GameList::InternalReadROMList();         // protected
+static bool GameList::isRomFile(const char *filename);
 ```
 
-For each `RomSystem`, scan `roms_path` for ROM files (`.sfc`, `.nes`, `.gba`,
-`.md`, etc.). For each file create a synthetic `discHdr`:
+`InternalReadROMList()` iterates `RomConfig` systems and `opendir`/`readdir` each
+`roms_path`. For each file passing `isRomFile()` it builds a synthetic `discHdr`:
 - `type = TYPE_GAME_ROM`
 - `title` = filename without extension
-- `path` = full path to ROM file
-- `id[6]` = short system tag + 2-byte index (e.g. `"SNES00"`) — unique within a session
+- `path` = full path to the ROM file (stored **directly in `header->path`** — no
+  separate path list; `BootROM` reads it back from there)
+- `id[6]` = 2-char uppercase system prefix + 4 hex digits (e.g. `"SN0000"`), unique
+  within a session, written as exactly 6 bytes (no null terminator, so `disc_no` is
+  not clobbered)
 
-Call `InternalReadROMList()` from `ReadGameList()` when `Settings.LoaderMode & MODE_ROMS`.
+`isRomFile()` is an extension allowlist for the four confirmed GX emulators:
+`sfc/smc/fig/swc`, `nes/fds/unf/unif/nez`, `gb/gbc/sgb/gba/agb`,
+`md/smd/gen/bin/sms/gg/sg`, plus `zip`.
 
-**File:** `source/usbloader/GameList.cpp` — `InternalFilterList()` / `GetGameListHeaders()`
+**Deviation from original sketch:** population is **not** called from `ReadGameList()`,
+and there are **no guards added to `InternalFilterList()`**. Instead `RomHeaderList`
+is lazy-loaded inside `GetGameListHeaders()` when `LoaderMode & MODE_ROMS` is set —
+exactly how `MODE_GCGAMES`, `MODE_NANDCHANNELS`, `MODE_EMUCHANNELS` pull from their
+own external lists. That mode-gated lazy-load *is* the filter guard; ROM entries flow
+through `InternalFilterList()` identically to GameCube entries (no per-type special
+casing). This keeps synthetic ROM headers out of the Wii header cache and the
+partition bookkeeping (`GamePartitionList`).
 
-Add guards: skip `TYPE_GAME_ROM` entries unless `MODE_ROMS` is set, same as how
-`MODE_GCGAMES` gates GameCube entries.
+`GameTitles.GetTitle(discHdr*)` already falls back to `header->title` for IDs not in
+GameTDB, so ROM names render and name-sort correctly with no extra work.
 
 ---
 
@@ -95,7 +123,7 @@ int GameBrowseMenu::OpenClickedGame(struct discHdr *header)
 ```cpp
 int BootROM(struct discHdr *header)
 {
-    const RomSystem *sys = CRomConfig::GetSystemForROM(header->path);
+    const RomSystem *sys = RomConfig.GetSystemForROM(header->path);  // global instance, see §2
     if (!sys) return -1;
 
     u8 *buffer = NULL; u32 filesize = 0;
@@ -157,16 +185,43 @@ in `Save()` and `Load()`, and defaults in `SetDefault()`.
 
 ---
 
+## 8. UI image resources (loader-mode button icon)
+
+Adding a PNG to `data/images/` is **not** enough for the code to see it, and it
+is **not** done via themes. The embedded "default theme" is the resource table in
+`source/themes/filelist.h`, which is hand-maintained.
+
+Pipeline for an embedded image (e.g. `menu_button_rom.png`):
+1. Drop the PNG in `data/images/`. The build (via the `DATA` list in `Makefile`)
+   auto-generates a `menu_button_rom_png.h` header exposing `menu_button_rom_png[]`
+   and `menu_button_rom_png_size`. These headers are build artifacts, not in git.
+2. **Register it in `source/themes/filelist.h`** (two manual edits):
+   - add `#include "menu_button_rom_png.h"` with the other `menu_button_*` includes
+   - add a table row: `{"menu_button_rom.png", menu_button_rom_png, menu_button_rom_png_size, NULL, 0}`
+3. Request it in source: `Resources::GetImageData("menu_button_rom.png")`
+   (to be done in `GameBrowseMenu.cpp` — the loader-mode picker, §4 above).
+
+Themes only *override* a registered resource by shipping an SD file of the same
+name; the baseline always comes from `filelist.h`. So new icons live in `filelist.h`,
+not in a theme folder.
+
+**Status:** `menu_button_rom.png` and `menu_button_rom_over.png` are added to
+`data/images/` and registered in `filelist.h`. The source wiring (loading the icon
+and showing it on the loader-mode button, §4) is pending.
+
+---
+
 ## Summary of new/changed files
 
-| File | Change |
-|------|--------|
-| `settings/SettingsEnums.h` | +`TYPE_GAME_ROM`, `MODE_ROMS` |
-| `settings/CRomConfig.cpp/h` | **new** — parses `roms.conf` |
-| `settings/CSettings.h/cpp` | +`ROMsConfigPath`, `ROMsCoversPath` fields |
-| `usbloader/GameList.cpp` | +`InternalReadROMList()`, filter guards |
-| `homebrewboot/BootROM.cpp/h` | **new** — ROM launch via argv |
-| `menu/GameBrowseMenu.cpp` | +ROM branch in `OpenClickedGame()`, loader mode picker |
-| `prompts/CheckboxPrompt.cpp/h` | +5th "ROMs" option in `ShowSelectGames()` |
-| `GUI/LoadCoverImage.cpp` | +ROM filename-based cover lookup |
-| `Makefile` | add `source/homebrewboot` already present; add `source/settings` for new .cpp |
+| File | Change | Status |
+|------|--------|--------|
+| `settings/SettingsEnums.h` | +`TYPE_GAME_ROM`, `MODE_ROMS` | ✅ done |
+| `themes/filelist.h` | +`menu_button_rom(.png/_over.png)` include + resource table rows | ✅ done |
+| `settings/CRomConfig.cpp/h` | **new** — parses `roms.conf`; global instance `RomConfig` | ✅ done (not yet loaded at startup) |
+| `usbloader/GameList.cpp/h` | +`RomHeaderList`, `InternalReadROMList()`, `isRomFile()`; lazy-loaded in `GetGameListHeaders()` under `MODE_ROMS` | ✅ done |
+| `settings/CSettings.h/cpp` | +`ROMsConfigPath`, `ROMsCoversPath` fields; call `RomConfig.Load()` at startup | ⬜ pending |
+| `homebrewboot/BootROM.cpp/h` | **new** — ROM launch via argv | ⬜ pending |
+| `menu/GameBrowseMenu.cpp` | +ROM branch in `OpenClickedGame()`, loader mode picker | ⬜ pending |
+| `prompts/CheckboxPrompt.cpp/h` | +5th "ROMs" option in `ShowSelectGames()` | ⬜ pending |
+| `GUI/LoadCoverImage.cpp` | +ROM filename-based cover lookup | ⬜ pending |
+| `Makefile` | `source/settings`, `source/usbloader`, `source/homebrewboot` already in `SOURCES`; new `.cpp` files auto-compiled via `wildcard`, no edit needed | ✅ n/a |

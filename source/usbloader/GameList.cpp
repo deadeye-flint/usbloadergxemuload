@@ -24,12 +24,15 @@
 #include <algorithm>
 #include <string>
 #include <malloc.h>
+#include <ctype.h>
+#include <dirent.h>
 
 #include "GUI/gui_searchbar.h"
 #include "usbloader/wbfs.h"
 #include "GameCube/GCGames.h"
 #include "settings/newtitles.h"
 #include "settings/CSettings.h"
+#include "settings/CRomConfig.h"
 #include "settings/CGameSettings.h"
 #include "settings/CGameStatistics.h"
 #include "settings/GameTitles.h"
@@ -53,6 +56,7 @@ void GameList::clear()
 {
 	GameFilter.clear();
 	FullGameList.clear();
+	RomHeaderList.clear();
 	GamePartitionList.clear();
 	FilteredList.clear();
 	EnabledGameList.clear();
@@ -60,6 +64,7 @@ void GameList::clear()
 	std::vector<struct discHdr *>().swap(FilteredList);
 	std::vector<struct discHdr *>().swap(EnabledGameList);
 	std::vector<struct discHdr>().swap(FullGameList);
+	std::vector<struct discHdr>().swap(RomHeaderList);
 	std::vector<int>().swap(GamePartitionList);
 }
 
@@ -168,6 +173,98 @@ int GameList::InternalReadList(int part)
 		GamePartitionList[i] = part;
 
 	return PartGameList.size();
+}
+
+bool GameList::isRomFile(const char *filename)
+{
+	const char *ext = strrchr(filename, '.');
+	if (!ext)
+		return false;
+	ext++;
+
+	// Extensions handled by the four confirmed GX emulators
+	// (Snes9x GX, FCE Ultra GX, VBA GX, Genesis Plus GX), plus zip.
+	static const char *romExts[] = {
+		"sfc", "smc", "fig", "swc",                 // SNES
+		"nes", "fds", "unf", "unif", "nez",         // NES
+		"gb", "gbc", "sgb", "gba", "agb",           // Game Boy / GBA
+		"md", "smd", "gen", "bin", "sms", "gg", "sg", // Genesis / SMS / GG
+		"zip",
+		NULL
+	};
+
+	for (int i = 0; romExts[i] != NULL; ++i)
+	{
+		if (strcasecmp(ext, romExts[i]) == 0)
+			return true;
+	}
+
+	return false;
+}
+
+void GameList::InternalReadROMList()
+{
+	RomHeaderList.clear();
+	std::vector<struct discHdr>().swap(RomHeaderList);
+
+	u32 romIndex = 0;
+
+	for (u32 s = 0; s < RomConfig.Count(); ++s)
+	{
+		const RomSystem *sys = RomConfig.GetSystem(s);
+		if (!sys || sys->roms_path[0] == '\0')
+			continue;
+
+		// 2-char uppercase system prefix for synthetic IDs (e.g. "SN")
+		char p0 = sys->name[0] ? toupper((int)sys->name[0]) : 'R';
+		char p1 = sys->name[1] ? toupper((int)sys->name[1]) : 'M';
+
+		// roms_path may or may not end with a slash
+		size_t len = strlen(sys->roms_path);
+		const char *sep = (len > 0 && sys->roms_path[len - 1] == '/') ? "" : "/";
+
+		DIR *dir_iter = opendir(sys->roms_path);
+		if (!dir_iter)
+			continue;
+
+		struct dirent *dirent;
+		while ((dirent = readdir(dir_iter)) != 0)
+		{
+			const char *name = dirent->d_name;
+
+			if (name[0] == '.')
+				continue;
+			if (!isRomFile(name))
+				continue;
+
+			struct discHdr header;
+			memset(&header, 0, sizeof(header));
+
+			header.type = TYPE_GAME_ROM;
+
+			// Synthetic 6-byte ID: 2-char system prefix + 4 hex digits,
+			// unique within the session. id[6] is not null-terminated.
+			char tag[8];
+			snprintf(tag, sizeof(tag), "%c%c%04X", p0, p1, (unsigned int)(romIndex & 0xFFFF));
+			memcpy(header.id, tag, 6);
+
+			// Title = filename without extension
+			char title[64];
+			snprintf(title, sizeof(title), "%s", name);
+			char *dot = strrchr(title, '.');
+			if (dot)
+				*dot = '\0';
+			snprintf(header.title, sizeof(header.title), "%s", title);
+
+			// Full path to the ROM file lives directly in the header
+			snprintf(header.path, sizeof(header.path), "%s%s%s", sys->roms_path, sep, name);
+
+			RomHeaderList.push_back(header);
+			++romIndex;
+		}
+
+		closedir(dir_iter);
+	}
 }
 
 int GameList::ReadGameList(bool use_cache)
@@ -425,6 +522,14 @@ int GameList::GetGameListHeaders(std::vector<struct discHdr *> &tmplist, short L
 	// Filter EmuNAND channel list if selected
 	if (LoaderMode & MODE_EMUCHANNELS)
 		InternalGetGameListHeaders(tmplist, Channels::Instance()->GetEmuHeaders());
+
+	// Filter ROM list if selected
+	if (LoaderMode & MODE_ROMS)
+	{
+		if (RomHeaderList.empty())
+			InternalReadROMList();
+		InternalGetGameListHeaders(tmplist, RomHeaderList);
+	}
 
 	return tmplist.size();
 }
