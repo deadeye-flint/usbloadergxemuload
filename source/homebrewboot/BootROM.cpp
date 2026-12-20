@@ -56,6 +56,21 @@ int BootROM(struct discHdr *header)
 		dir[0] = '\0';
 	}
 
+	// USB Loader GX mounts partitions as "usb1:", "usb2:", ... but the GX
+	// emulators mount the first USB partition simply as "usb:". Strip the
+	// trailing partition digits from the device name so the emulator can
+	// resolve the path and auto-load the ROM instead of dropping to its own
+	// file browser. (SD stays "sd:".)
+	char *colon = strchr(dir, ':');
+	if (colon && colon > dir)
+	{
+		char *digit = colon;
+		while (digit > dir && digit[-1] >= '0' && digit[-1] <= '9')
+			--digit;
+		if (digit < colon) // there were trailing digits before the colon
+			memmove(digit, colon, strlen(colon) + 1);
+	}
+
 	AddBootArgument(sys->dol);   // argv[0] = DOL path
 	AddBootArgument(dir);        // argv[1] = ROM directory
 	AddBootArgument(filename);   // argv[2] = ROM filename

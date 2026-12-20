@@ -141,6 +141,42 @@ if (slash) {
 }
 ```
 
+## Device-name normalization (important gotcha)
+
+USB Loader GX mounts USB partitions as `usb1:`, `usb2:`, … (partition-numbered),
+but the GX-family emulators mount the **first** USB partition simply as `usb:`.
+If argv[1] is passed through unchanged as `usb1:/roms/snes`, the emulator cannot
+resolve the device and silently drops to its own file browser instead of
+auto-loading the ROM (the same "ROM cannot be loaded" fallback described above —
+the emulator boots fine, it just doesn't start the game).
+
+`BootROM` therefore strips the trailing partition digits from the device token of
+argv[1] before launching:
+
+```
+usb1:/roms/snes_select  ->  usb:/roms/snes_select   (passed to emulator)
+sd:/roms/snes           ->  sd:/roms/snes            (unchanged)
+```
+
+```cpp
+// After splitting, normalize "usbN:" -> "usb:" in the directory arg.
+char *colon = strchr(dir, ':');
+if (colon && colon > dir) {
+    char *digit = colon;
+    while (digit > dir && digit[-1] >= '0' && digit[-1] <= '9')
+        --digit;
+    if (digit < colon) // trailing digits before the colon
+        memmove(digit, colon, strlen(colon) + 1);
+}
+```
+
+Caveats:
+- Assumes the ROMs live on the **first** USB partition (the common case). If they
+  are on a later partition, the emulator's `usb:` will not point there.
+- The directory USB Loader GX stores in `roms.conf` must stay partition-numbered
+  (`usb1:/…`) so the loader's own `opendir()` can enumerate the ROMs; only the
+  copy handed to the emulator is normalized.
+
 ## IOS reload
 
 `RunAppbooter()` reloads IOS 58 before handing off (or falls back to

@@ -815,7 +815,15 @@ void GameBrowseMenu::ReloadBrowser(bool firstRun)
 	gameBrowser = NULL;
 	searchBar = NULL;
 
-	if (Settings.gameDisplay == LIST_MODE)
+	// ROMs have no Wii channel banner, so the banner grid ("channel") view would
+	// only draw empty frames. Fall back to the cover grid for ROM lists without
+	// touching the user's saved display preference.
+	short effMode = (Settings.LayoutVersion >= 2 && Settings.GameDisplayType != DISP_CUSTOM) ? Settings.GameDisplayType : Settings.LoaderMode;
+	int displayMode = Settings.gameDisplay;
+	if ((effMode & MODE_ROMS) && displayMode == BANNERGRID_MODE)
+		displayMode = GRID_MODE;
+
+	if (displayMode == LIST_MODE)
 	{
 		//! only one image, reload it since it won't be changeable later
 		if (gameList.size() == 1)
@@ -895,7 +903,7 @@ void GameBrowseMenu::ReloadBrowser(bool firstRun)
 			}
 		}
 	}
-	else if (Settings.gameDisplay == GRID_MODE)
+	else if (displayMode == GRID_MODE)
 	{
 		listCoverBtn->SetSize(0, 0);
 		UpdateGameInfoText(NULL);
@@ -956,7 +964,7 @@ void GameBrowseMenu::ReloadBrowser(bool firstRun)
 		else
 			bgImg->SetImage(background);
 	}
-	else if (Settings.gameDisplay == CAROUSEL_MODE)
+	else if (displayMode == CAROUSEL_MODE)
 	{
 		listCoverBtn->SetSize(0, 0);
 		UpdateGameInfoText(NULL);
@@ -1017,7 +1025,7 @@ void GameBrowseMenu::ReloadBrowser(bool firstRun)
 		else
 			bgImg->SetImage(background);
 	}
-	else if (Settings.gameDisplay == BANNERGRID_MODE)
+	else if (displayMode == BANNERGRID_MODE)
 	{
 		listCoverBtn->SetSize(0, 0);
 		UpdateGameInfoText(NULL);
