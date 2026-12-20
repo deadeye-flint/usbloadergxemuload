@@ -40,6 +40,7 @@
 #include "FreeTypeGX.h"
 #include "GameList.h"
 #include "memory/memory.h"
+#include "gecko.h"
 #include "Channels/channels.h"
 #include "cache/cache.hpp"
 
@@ -209,11 +210,16 @@ void GameList::InternalReadROMList()
 
 	u32 romIndex = 0;
 
+	gprintf("InternalReadROMList: %u system(s) configured\n", (unsigned int)RomConfig.Count());
+
 	for (u32 s = 0; s < RomConfig.Count(); ++s)
 	{
 		const RomSystem *sys = RomConfig.GetSystem(s);
 		if (!sys || sys->roms_path[0] == '\0')
+		{
+			gprintf("InternalReadROMList: system %u skipped (no roms path)\n", (unsigned int)s);
 			continue;
+		}
 
 		// 2-char uppercase system prefix for synthetic IDs (e.g. "SN")
 		char p0 = sys->name[0] ? toupper((int)sys->name[0]) : 'R';
@@ -225,8 +231,12 @@ void GameList::InternalReadROMList()
 
 		DIR *dir_iter = opendir(sys->roms_path);
 		if (!dir_iter)
+		{
+			gprintf("InternalReadROMList: [%s] could not open dir '%s'\n", sys->name, sys->roms_path);
 			continue;
+		}
 
+		u32 systemCount = 0;
 		struct dirent *dirent;
 		while ((dirent = readdir(dir_iter)) != 0)
 		{
@@ -261,10 +271,16 @@ void GameList::InternalReadROMList()
 
 			RomHeaderList.push_back(header);
 			++romIndex;
+			++systemCount;
 		}
 
 		closedir(dir_iter);
+
+		gprintf("InternalReadROMList: [%s] found %u ROM(s) in '%s'\n",
+		        sys->name, (unsigned int)systemCount, sys->roms_path);
 	}
+
+	gprintf("InternalReadROMList: %u ROM(s) total\n", (unsigned int)RomHeaderList.size());
 }
 
 int GameList::ReadGameList(bool use_cache)

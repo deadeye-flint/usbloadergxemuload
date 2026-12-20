@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "CRomConfig.h"
+#include "gecko.h"
 
 CRomConfig RomConfig;
 
@@ -30,8 +31,14 @@ bool CRomConfig::Load(const char *path)
 
 	ConfigPath = path;
 
+	gprintf("CRomConfig::Load: opening '%s'\n", path);
+
 	FILE *file = fopen(path, "r");
-	if (!file) return false;
+	if (!file)
+	{
+		gprintf("CRomConfig::Load: could not open '%s'\n", path);
+		return false;
+	}
 
 	RomSystem sys;
 	memset(&sys, 0, sizeof(RomSystem));
@@ -70,6 +77,14 @@ bool CRomConfig::Load(const char *path)
 		SystemList.push_back(sys);
 
 	fclose(file);
+
+	gprintf("CRomConfig::Load: parsed %u system(s) from '%s'\n",
+	        (unsigned int)SystemList.size(), path);
+	for (u32 i = 0; i < SystemList.size(); ++i)
+	{
+		gprintf("CRomConfig::Load:   [%s] dol='%s' roms='%s'\n",
+		        SystemList[i].name, SystemList[i].dol, SystemList[i].roms_path);
+	}
 
 	return true;
 }

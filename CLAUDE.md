@@ -26,6 +26,7 @@ See [docs/BUILD.md](docs/BUILD.md) for full details and native/CI alternatives.
 - [docs/GAMELIST.md](docs/GAMELIST.md) — GameList, discHdr, cover loading, view widgets
 - [docs/SETTINGS.md](docs/SETTINGS.md) — config files, CSettings fields, planned new fields
 - [docs/HOOKS.md](docs/HOOKS.md) — exact files and locations to modify in Phase 3
+- [docs/DEBUGGING.md](docs/DEBUGGING.md) — on-device logging (`sd:/debug.txt`) and ROM launcher log points
 
 ## Current phase
 **Phase 3 — implement** (core complete; polish/iteration remaining).
