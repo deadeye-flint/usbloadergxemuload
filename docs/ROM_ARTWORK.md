@@ -1,7 +1,8 @@
 # ROM artwork & channel banners — implementation plan
 
-Status: **phase 1 implemented** (resolver + cover lookup, §9.1). Phases 2–5
-not started.
+Status: **phases 1–2 implemented** (resolver + cover lookup, §9.1; banner
+composition + BannerAsync hook + fallback reverted, §9.2). Phases 3–5 not
+started.
 
 Goal: make ROM entries render as animated Wii channels in the existing banner
 grid ("channel") view, composed from standard artwork, and also feed the cover
@@ -234,8 +235,29 @@ once composition is live.
    key in `CRomConfig`, and the ROM branch of `source/GUI/LoadCoverImage.cpp`.
    Preview type for the cover-style views is hard-defaulted to the cover
    folder until the `RomImageType` setting (§7, phase 3) exists.
-2. **Banner composition** — `CreateROMIcon`/`CreateROMBanner`, `BannerAsync`
-   hook, reuse `custom_banner.bnr` (§4b, §5). Revert fallback (§8).
+2. ✅ **Banner composition** — `CreateROMIcon` + `CreateROMBanner`,
+   `BannerAsync` hook, reuse `custom_banner.bnr` (§4b, §5). Revert fallback (§8).
+   Implemented in `source/banner/OpeningBNR.{cpp,hpp}` (`CreateROMIcon` for the
+   grid icon, `CreateROMBanner` for the detail window, + a shared static
+   `LoadROMPreviewPng` helper), the `TYPE_GAME_ROM` branch in
+   `source/banner/BannerAsync.cpp`, and the removed banner-grid→cover-grid
+   override in `source/menu/GameBrowseMenu.cpp`. Reuses the existing
+   `custom_banner.bnr` template:
+   - **grid icon** (`CreateROMIcon`): screenshot (then cover, artwork,
+     `{ConfigPath}images/roms/`, `cover_fallback`) fills `Iconpng.tpl`;
+     `logos/<title>.png` fills `HBLogo.tpl` (falls back to `gc_icon_bg.png`).
+   - **detail window** (`CreateROMBanner`): prefers the **artwork** image
+     (then cover, screenshot, …) in `HBPic.tpl`, system name in `T_PF`, ROM
+     title in `T_name`; Wii/GC metadata panes (developer/description/version/
+     release) hidden. Mirrors `CreateGCBanner`.
+
+   ROMs now open this detail window on click instead of launching immediately,
+   so behaviour matches Wii/GC games — see HOOKS.md §5 (`OpenClickedGame`
+   routes ROMs to `BannerWindow`; `GameWindow::BootGame` has a ROM short-circuit
+   to `BootROM`). The favorite/star rating works because `GameStatistics` is
+   keyed by `header->id`, which is now a **deterministic hash of the ROM title**
+   (GameList.cpp) so ranks persist across sessions. A dedicated `rom_banner.bnr`
+   template is phase 4.
 3. **Preview-type setting** (§7) + logo overlay polish.
 4. **Dedicated `rom_banner.bnr`** template (§6).
 5. (Later, separate feature) screenscraper.fr downloader — reuse

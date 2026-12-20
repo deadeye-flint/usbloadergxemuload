@@ -290,8 +290,8 @@ BannerWindow::BannerWindow(GameBrowseMenu *m, struct discHdr *header)
 		for (int i = 0; i < FAVORITE_STARS; ++i)
 			Append(FavoriteBtn[i]);
 
-	//check if unlocked
-	if (Settings.godmode || !(Settings.ParentalBlocks & BLOCK_GAME_SETTINGS))
+	//check if unlocked (ROMs have no per-game Wii/GC settings menu)
+	if ((Settings.godmode || !(Settings.ParentalBlocks & BLOCK_GAME_SETTINGS)) && header->type != TYPE_GAME_ROM)
 	{
 		if (strcmp(Settings.db_language, "KO") != 0)
 			bannerFrame.SetButtonAText(tr("Settings"));
@@ -406,6 +406,14 @@ void BannerWindow::ChangeGame(bool playsound)
 				Append(titleName);
 			}
 		}
+	}
+	else if (header->type == TYPE_GAME_ROM)
+	{
+		//! ROMs have no Wii channel banner; compose one from artwork. Load()
+		//! has no ROM case, so it clears the cached IMET (Get() == NULL) and the
+		//! composed banner below is not overwritten.
+		BNRInstance::Instance()->Load(header);
+		newBanner = BNRInstance::Instance()->CreateROMBanner(header);
 	}
 	else
 	{

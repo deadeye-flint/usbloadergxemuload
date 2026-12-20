@@ -26,6 +26,7 @@ distribution.
 
 #include <malloc.h>
 #include <stdio.h>
+#include <ctype.h>
 #include "Channels/channels.h"
 #include "GameCube/GCGames.h"
 #include "libs/libwbfs/gcdisc.h"
@@ -39,6 +40,9 @@ distribution.
 #include "utils/uncompress.h"
 #include "themes/CTheme.h"
 #include "settings/GameTitles.h"
+#include "settings/CRomConfig.h"
+#include "settings/RomArtPaths.h"
+#include "FileOperations/fileops.h"
 #include "wstring.hpp"
 #include "OpeningBNR.hpp"
 
@@ -505,4 +509,166 @@ CustomBanner *OpeningBNR::CreateGCIcon(const discHdr *header)
 		free(openingBnr);
 
 	return newBanner;
+}
+
+//! Load the best available preview PNG for a ROM into a freshly malloc'd buffer.
+//! Lookup order mirrors the ROM branch of LoadCoverImage. preferArtwork picks
+//! the artwork folder first (detail-window banner); otherwise the screenshot is
+//! preferred for the channel look (see docs/ROM_ARTWORK.md §4b). The art folders
+//! come from the emulator's settings.xml (or the art_path override).
+//! Caller must free() *buffer. Returns true and fills *buffer/*size on success.
+static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **buffer, u32 *size, bool preferArtwork)
+{
+	char path[300];
+	*buffer = NULL;
+	*size = 0;
+
+	if (sys)
+	{
+		const RomArtFolders &art = GetRomArtFolders(sys);
+		const std::string *folders[3];
+		if (preferArtwork)
+		{
+			folders[0] = &art.artwork; folders[1] = &art.cover; folders[2] = &art.screenshot;
+		}
+		else
+		{
+			folders[0] = &art.screenshot; folders[1] = &art.cover; folders[2] = &art.artwork;
+		}
+		for (int i = 0; i < 3; ++i)
+		{
+			if (folders[i]->empty())
+				continue;
+			snprintf(path, sizeof(path), "%s%s.png", folders[i]->c_str(), header->title);
+			if (CheckFile(path))
+			{
+				LoadFileToMem(path, buffer, size);
+				if (*buffer)
+					return true;
+			}
+		}
+	}
+
+	// per-ROM cover by filename: {ConfigPath}images/roms/{title}.png
+	snprintf(path, sizeof(path), "%simages/roms/%s.png", Settings.ConfigPath, header->title);
+	if (CheckFile(path))
+	{
+		LoadFileToMem(path, buffer, size);
+		if (*buffer)
+			return true;
+	}
+
+	// per-system fallback cover from roms.conf
+	if (sys && sys->fallback_cover[0] != '\0' && CheckFile(sys->fallback_cover))
+	{
+		LoadFileToMem(sys->fallback_cover, buffer, size);
+		if (*buffer)
+			return true;
+	}
+
+	return false;
+}
+
+CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
+{
+	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
+
+	u8 *pngData = NULL;
+	u32 pngSize = 0;
+	LoadROMPreviewPng(header, sys, &pngData, &pngSize, false); // screenshot first
+
+	CustomBanner *newBanner = new CustomBanner;
+	newBanner->LoadIcon(Resources::GetFile("custom_banner.bnr"), Resources::GetFileSize("custom_banner.bnr"));
+
+	if (pngData)
+	{
+		newBanner->SetIconPngImage("Iconpng.tpl", pngData, pngSize);
+		free(pngData);
+	}
+	else
+	{
+		newBanner->SetIconPngImage("Iconpng.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+	}
+
+	// Logo overlay: logos/<title>.png if present, otherwise the plain backdrop
+	// (matching the GC icon, which fills HBLogo with gc_icon_bg).
+	u8 *logoData = NULL;
+	u32 logoSize = 0;
+	if (sys)
+	{
+		const RomArtFolders &art = GetRomArtFolders(sys);
+		if (!art.logo.empty())
+		{
+			char path[300];
+			snprintf(path, sizeof(path), "%s%s.png", art.logo.c_str(), header->title);
+			if (CheckFile(path))
+				LoadFileToMem(path, &logoData, &logoSize);
+		}
+	}
+
+	if (logoData)
+	{
+		newBanner->SetIconPngImage("HBLogo.tpl", logoData, logoSize);
+		free(logoData);
+	}
+	else
+	{
+		newBanner->SetIconPngImage("HBLogo.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+	}
+
+	return newBanner;
+}
+
+CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
+{
+	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
+
+	u8 *pngData = NULL;
+	u32 pngSize = 0;
+	LoadROMPreviewPng(header, sys, &pngData, &pngSize, true); // artwork first
+
+	CustomBanner *banner = new CustomBanner;
+	banner->LoadBanner(Resources::GetFile("custom_banner.bnr"), Resources::GetFileSize("custom_banner.bnr"));
+	banner->SetBannerPngImage("bg.tpl", Resources::GetFile("gc_banner_bg.png"), Resources::GetFileSize("gc_banner_bg.png"));
+
+	// Platform label: the system name in upper-case (e.g. "NES"), or a generic
+	// fallback if roms.conf named it oddly.
+	if (sys && sys->name[0])
+	{
+		char platform[sizeof(sys->name)];
+		u32 i = 0;
+		for (; sys->name[i] && i < sizeof(platform) - 1; ++i)
+			platform[i] = toupper((int)sys->name[i]);
+		platform[i] = '\0';
+		banner->SetBannerText("T_PF", platform);
+	}
+	else
+		banner->SetBannerText("T_PF", tr("ROM"));
+
+	if (pngData)
+	{
+		banner->SetBannerPngImage("HBPic.tpl", pngData, pngSize);
+		free(pngData);
+	}
+	else
+	{
+		banner->SetBannerPngImage("HBPic.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+	}
+
+	banner->SetBannerText("T_name", GameTitles.GetTitle(header));
+
+	// Hide the Wii/GC-specific metadata panes (developer, description, version,
+	// release date). The star rating lives on the window, not the banner itself.
+	banner->SetBannerPaneVisible("T_Coded_by", false);
+	banner->SetBannerPaneVisible("T_coder", false);
+	banner->SetBannerPaneVisible("T_short_descript", false);
+	banner->SetBannerPaneVisible("Line1", false);
+	banner->SetBannerPaneVisible("Line2", false);
+	banner->SetBannerPaneVisible("T_Released", false);
+	banner->SetBannerPaneVisible("T_release_date", false);
+	banner->SetBannerPaneVisible("T_versiontext", false);
+	banner->SetBannerPaneVisible("T_version", false);
+	banner->SetBannerTextureScale(Settings.GCBannerScale);
+
+	return banner;
 }

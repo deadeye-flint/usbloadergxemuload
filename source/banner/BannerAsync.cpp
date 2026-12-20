@@ -156,6 +156,15 @@ void * BannerAsync::BannerAsyncThread(void *arg)
 					}
 				}
 			}
+			else if(InUse->header->type == TYPE_GAME_ROM)
+			{
+				//! ROMs have no Wii channel banner; compose one from artwork.
+				CustomBanner *romBanner = BNRInstance::Instance()->CreateROMIcon(InUse->header);
+				if(romBanner) {
+					InUse->swap(*romBanner);
+					delete romBanner;
+				}
+			}
 			else
 			{
 				BNRInstance::Instance()->Load(InUse->header);

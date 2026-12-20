@@ -15,7 +15,6 @@
 #include "prompts/BannerWindow.hpp"
 #include "prompts/CategorySwitchPrompt.hpp"
 #include "prompts/CheckboxPrompt.hpp"
-#include "homebrewboot/BootROM.h"
 #include "themes/CTheme.h"
 #include "language/gettext.h"
 #include "usbloader/diskspace.h"
@@ -815,13 +814,9 @@ void GameBrowseMenu::ReloadBrowser(bool firstRun)
 	gameBrowser = NULL;
 	searchBar = NULL;
 
-	// ROMs have no Wii channel banner, so the banner grid ("channel") view would
-	// only draw empty frames. Fall back to the cover grid for ROM lists without
-	// touching the user's saved display preference.
-	short effMode = (Settings.LayoutVersion >= 2 && Settings.GameDisplayType != DISP_CUSTOM) ? Settings.GameDisplayType : Settings.LoaderMode;
+	// ROMs render as composed channels (OpeningBNR::CreateROMIcon), so the banner
+	// grid is available for ROM lists just like every other view.
 	int displayMode = Settings.gameDisplay;
-	if ((effMode & MODE_ROMS) && displayMode == BANNERGRID_MODE)
-		displayMode = GRID_MODE;
 
 	if (displayMode == LIST_MODE)
 	{
@@ -1932,15 +1927,6 @@ int GameBrowseMenu::OpenClickedGame(struct discHdr *header)
 	int choice = -1;
 	int oldFavLevel = 0;
 
-	// ROM entries launch straight into their emulator via argv; they have no
-	// Wii/GC game window, banner, or save handling.
-	if (header->type == TYPE_GAME_ROM)
-	{
-		if (BootROM(header) < 0)
-			WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check roms.conf and that the emulator DOL exists."), tr("OK"));
-		return 0;
-	}
-
 	if (searchBar)
 	{
 		HaltGui();
@@ -1962,9 +1948,12 @@ int GameBrowseMenu::OpenClickedGame(struct discHdr *header)
 	{ // quickboot game
 		GameWindow::BootGame(header);
 	}
-	else if ((Settings.GameWindowMode == GAMEWINDOW_BANNER) ||
+	else if ((header->type == TYPE_GAME_ROM) ||
+			 (Settings.GameWindowMode == GAMEWINDOW_BANNER) ||
 			 (Settings.GameWindowMode == GAMEWINDOW_BOTH && Settings.gameDisplay == BANNERGRID_MODE))
 	{
+		// ROMs always use the channel-style detail window (there is no disc view
+		// for them); it is also where the favorite/star rating is set.
 		oldFavLevel = GameStatistics.GetFavoriteRank(header->id);
 		BannerWindow GamePrompt(this, header);
 		mainWindow->Append(&GamePrompt);

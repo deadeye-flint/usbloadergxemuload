@@ -15,6 +15,7 @@
 #include "settings/GameTitles.h"
 #include "prompts/PromptWindows.h"
 #include "prompts/gameinfo.h"
+#include "homebrewboot/BootROM.h"
 #include "language/gettext.h"
 #include "system/IosLoader.h"
 #include "menu/menus.h"
@@ -755,6 +756,15 @@ int GameWindow::MainLoop()
 void GameWindow::BootGame(struct discHdr *header)
 {
 	wiilight(0);
+
+	// ROMs launch straight into their emulator via argv; none of the Wii/GC
+	// IOS/cheat/NAND handling below applies.
+	if (header->type == TYPE_GAME_ROM)
+	{
+		if (BootROM(header) < 0)
+			WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check roms.conf and that the emulator DOL exists."), tr("OK"));
+		return;
+	}
 
 	GameCFG* game_cfg = GameSettings.GetGameCFG(header->id);
 

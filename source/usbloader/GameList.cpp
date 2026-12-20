@@ -208,8 +208,6 @@ void GameList::InternalReadROMList()
 	RomHeaderList.clear();
 	std::vector<struct discHdr>().swap(RomHeaderList);
 
-	u32 romIndex = 0;
-
 	gprintf("InternalReadROMList: %u system(s) configured\n", (unsigned int)RomConfig.Count());
 
 	for (u32 s = 0; s < RomConfig.Count(); ++s)
@@ -252,12 +250,6 @@ void GameList::InternalReadROMList()
 
 			header.type = TYPE_GAME_ROM;
 
-			// Synthetic 6-byte ID: 2-char system prefix + 4 hex digits,
-			// unique within the session. id[6] is not null-terminated.
-			char tag[8];
-			snprintf(tag, sizeof(tag), "%c%c%04X", p0, p1, (unsigned int)(romIndex & 0xFFFF));
-			memcpy(header.id, tag, 6);
-
 			// Title = filename without extension
 			char title[64];
 			snprintf(title, sizeof(title), "%s", name);
@@ -266,11 +258,21 @@ void GameList::InternalReadROMList()
 				*dot = '\0';
 			snprintf(header.title, sizeof(header.title), "%s", title);
 
+			// Synthetic 6-byte ID: 2-char system prefix + 16-bit FNV-1a hash of
+			// the title. Deterministic (not enumeration-order dependent) so the
+			// GameStatistics entries keyed by ID — play count and favorite/star
+			// rank — persist across sessions. id[6] is not null-terminated.
+			u32 hash = 2166136261u;
+			for (const char *c = title; *c; ++c)
+				hash = (hash ^ (u8)*c) * 16777619u;
+			char tag[8];
+			snprintf(tag, sizeof(tag), "%c%c%04X", p0, p1, (unsigned int)(hash & 0xFFFF));
+			memcpy(header.id, tag, 6);
+
 			// Full path to the ROM file lives directly in the header
 			snprintf(header.path, sizeof(header.path), "%s%s%s", sys->roms_path, sep, name);
 
 			RomHeaderList.push_back(header);
-			++romIndex;
 			++systemCount;
 		}
 

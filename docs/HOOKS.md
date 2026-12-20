@@ -122,29 +122,45 @@ ROM icon lives on the display-type button instead (see §8).
 
 ## 5. ROM launch path — IMPLEMENTED
 
-**File:** `source/menu/GameBrowseMenu.cpp` — `OpenClickedGame()`
+**Files:** `source/menu/GameBrowseMenu.cpp` — `OpenClickedGame()`;
+`source/prompts/GameWindow.cpp` — `GameWindow::BootGame()`
 
-ROM entries are intercepted at the **top** of `OpenClickedGame()`, before any of
-the Wii/GC game-window, banner, or save handling runs:
+**Behaviour (updated):** ROMs no longer launch immediately on click. For
+consistency with Wii/GC games they open the **channel-style detail window**
+(`BannerWindow`, see docs/ROM_ARTWORK.md §4b), which shows the composed banner
+and the favorite/star rating, and launch from its Start button. `OpenClickedGame`
+routes any `TYPE_GAME_ROM` to the `BannerWindow` branch regardless of
+`GameWindowMode` (there is no disc view for ROMs); `quickboot` still boots
+directly. The per-game *Settings* button is hidden for ROMs (no Wii/GC game-CFG
+menu applies).
+
+The actual launch lives in **one place** — a ROM short-circuit at the top of
+`GameWindow::BootGame()` (called by both the banner and disc windows' Start
+button):
 ```cpp
-int GameBrowseMenu::OpenClickedGame(struct discHdr *header)
+void GameWindow::BootGame(struct discHdr *header)
 {
-    int choice = -1;
-    int oldFavLevel = 0;
+    wiilight(0);
 
     if (header->type == TYPE_GAME_ROM)
     {
         if (BootROM(header) < 0)
             WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check roms.conf and that the emulator DOL exists."), tr("OK"));
-        return 0;
+        return;
     }
-    // … existing code
+    // … existing Wii/GC IOS/cheat/NAND handling
 }
 ```
 
-**Deviation:** returns `0` (the function's normal return value, ignored by callers)
-rather than `BootROM`'s result, and shows a `WindowPrompt` on failure instead of
-silently bailing. On success `BootROM` does not return (the emulator boots).
+On success `BootROM` does not return (the emulator boots); on failure a
+`WindowPrompt` is shown and control returns to the window.
+
+**ROM `header->id` is now a deterministic hash** (2-char system prefix +
+16-bit FNV-1a of the title, `GameList.cpp`) rather than a session counter, so
+`GameStatistics` play counts and favorite/star ranks keyed by id persist across
+sessions. (Caveat: a 16-bit hash can collide for large per-system libraries —
+two ROMs sharing a rank is the only symptom; cover/launch use `title`/`path`,
+not id, so they are unaffected.)
 
 **New function** `BootROM(discHdr *header)` (in a new `source/homebrewboot/BootROM.cpp`):
 ```cpp

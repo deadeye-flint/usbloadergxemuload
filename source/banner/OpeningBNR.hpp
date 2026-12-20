@@ -103,6 +103,13 @@ public:
 	bool LoadChannelBanner(const discHdr *header);
 	CustomBanner *CreateGCBanner(const discHdr *header);
 	CustomBanner *CreateGCIcon(const discHdr *header);
+	//! Compose an animated channel icon for a ROM entry from its artwork
+	//! (screenshot/cover) reusing the custom_banner.bnr template. See
+	//! docs/ROM_ARTWORK.md §4b.
+	CustomBanner *CreateROMIcon(const discHdr *header);
+	//! Compose the detail-window banner for a ROM entry (prefers the artwork
+	//! image) reusing the custom_banner.bnr template. See docs/ROM_ARTWORK.md §4b.
+	CustomBanner *CreateROMBanner(const discHdr *header);
 
 	const u8 *Get() const { return (const u8 *)imetHdr; }
 	u32 GetSize() const { return filesize; }
