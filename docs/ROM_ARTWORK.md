@@ -242,7 +242,7 @@ rename them:
 | brlyt | pane | texture (tpl) | filled at runtime by | on-screen |
 |-------|------|---------------|----------------------|-----------|
 | icon   | `P_Iconpng`    | `Iconpng.tpl` | `CreateROMIcon` ← preview (screenshot/cover/artwork per `RomImageType`) | grid tile background |
-| icon   | `P_HBLogo`     | `HBLogo.tpl`  | `CreateROMIcon` ← `logos/<title>.png` (else `gc_icon_bg`) | logo overlay |
+| icon   | `P_HBLogo`     | `HBLogo.tpl`  | `CreateROMIcon` ← `logos/<title>.png` (else `gc_icon_bg`) | logo overlay (aspect-padded, see §6.2) |
 | icon   | `P_background` | `background.tpl` | not swapped (static) | fallback backdrop |
 | banner | `HBPic`/`HBPicSha` | `HBPic.tpl` | `CreateROMBanner` ← artwork preview | detail-window image |
 | banner | `bg*`          | `bg.tpl`      | `CreateROMBanner` ← `gc_banner_bg.png` | detail backdrop |
@@ -254,7 +254,23 @@ rename them:
   the lower third; **banner** (detail window) — `HBPic`/`HBPicSha` preview quad
   enlarged for a screenshot look. All other panes/text stay code-controlled.
 
-### 6.2 Animation (not yet touched)
+### 6.2 Logo aspect-ratio padding — IMPLEMENTED
+
+A picture pane *stretches* its texture to the pane rectangle, so logos whose
+shape ≠ the `P_HBLogo` pane (104×28 ≈ 3.71:1) were distorted. Fixed in code, not
+the layout: `CustomBanner::SetIconPngImageAspect` / `LoadTextureFromPngPadded`
+decode the logo PNG and centre it on a transparent gd canvas matching the pane's
+aspect (letterbox if too wide, pillarbox if too tall) before upload — so it
+keeps its true proportions with transparent bars. gd transparency maps to
+transparent GX texels via the existing `GDImageToRGBA8` alpha path.
+
+`CreateROMIcon` passes the target aspect from `GetIconPaneAspect("P_HBLogo")`
+(reads the live pane W:H, fallback `104/28`), so changing the pane size in
+`rom_banner_layout.py` auto-updates the padding target — no code change needed.
+Only the logo is padded; the full-bleed screenshot (`Iconpng.tpl`) still
+stretches to fill the tile by design.
+
+### 6.3 Animation (not yet touched)
 
 Geometry edits only change *static* position/size. The motion (fade, scale-
 pulse) lives in the **`.brlan`** files (`icon/arc/anim/icon.brlan`,

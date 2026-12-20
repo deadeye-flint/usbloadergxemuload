@@ -609,7 +609,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 
 	if (logoData)
 	{
-		newBanner->SetIconPngImage("HBLogo.tpl", logoData, logoSize);
+		// Logos vary in aspect ratio; pad to the logo pane's aspect so they are
+		// centred with transparent bars instead of stretched. Aspect is read from
+		// the P_HBLogo pane (authored in rom_banner.bnr) with a sane fallback.
+		float logoAspect = newBanner->GetIconPaneAspect("P_HBLogo");
+		if (logoAspect <= 0.0f)
+			logoAspect = 104.0f / 28.0f;
+		newBanner->SetIconPngImageAspect("HBLogo.tpl", logoData, logoSize, logoAspect);
 		free(logoData);
 	}
 	else

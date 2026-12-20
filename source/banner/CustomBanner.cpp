@@ -119,6 +119,90 @@ void CustomBanner::SetIconPngImage(const char *tex_name, const u8 * img, u32 img
 	}
 }
 
+u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height)
+{
+	if(!img)
+		return NULL;
+
+	gdImagePtr gdImg = gdImageCreateFromPngPtr(imgSize, (u8 *)img);
+	if(!gdImg)
+		return NULL;
+
+	int w = gdImageSX(gdImg);
+	int h = gdImageSY(gdImg);
+	if(w <= 0 || h <= 0 || targetAspect <= 0.0f)
+	{
+		gdImageDestroy(gdImg);
+		return NULL;
+	}
+
+	// Canvas sized to the target aspect, never smaller than the source, so the
+	// logo keeps its pixels and gains transparent bars on the short dimension.
+	float srcAspect = (float)w / (float)h;
+	int cw = w, ch = h;
+	if(srcAspect > targetAspect)
+		ch = (int)((float)w / targetAspect + 0.5f);   // too wide -> bars top/bottom
+	else if(srcAspect < targetAspect)
+		cw = (int)((float)h * targetAspect + 0.5f);    // too tall -> bars left/right
+
+	if(cw == w && ch == h)
+	{
+		// already matches the pane aspect, no padding needed
+		u8 *texture = GDImageToRGBA8(&gdImg, width, height);
+		gdImageDestroy(gdImg);
+		return texture;
+	}
+
+	gdImagePtr canvas = gdImageCreateTrueColor(cw, ch);
+	if(!canvas)
+	{
+		gdImageDestroy(gdImg);
+		return NULL;
+	}
+	// no blending while we build: copy source alpha verbatim onto a transparent fill
+	gdImageAlphaBlending(canvas, 0);
+	gdImageSaveAlpha(canvas, 1);
+	int transparent = gdImageColorAllocateAlpha(canvas, 0, 0, 0, 127); // fully transparent
+	gdImageFilledRectangle(canvas, 0, 0, cw - 1, ch - 1, transparent);
+	gdImageCopy(canvas, gdImg, (cw - w) / 2, (ch - h) / 2, 0, 0, w, h);
+
+	gdImageDestroy(gdImg);
+
+	u8 *texture = GDImageToRGBA8(&canvas, width, height);
+	gdImageDestroy(canvas);
+	return texture;
+}
+
+void CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect)
+{
+	int pngWidth;
+	int pngHeight;
+
+	u8 * texData = LoadTextureFromPngPadded(img, imgSize, targetAspect, &pngWidth, &pngHeight);
+
+	if(texData)
+	{
+		SetIconTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);
+		free(texData);
+	}
+}
+
+float CustomBanner::GetIconPaneAspect(const char *pane_name)
+{
+	if(!layout_icon || !pane_name)
+		return 0.0f;
+
+	Pane *pane = layout_icon->FindPane(pane_name);
+	if(!pane)
+		return 0.0f;
+
+	float h = pane->GetHeight();
+	if(h <= 0.0f)
+		return 0.0f;
+
+	return pane->GetWidth() / h;
+}
+
 void CustomBanner::SetBannerTextureScale(float scale)
 {
 	Pane *pane = layout_banner->FindPane("HBPic");

@@ -107,6 +107,9 @@ def rom_icon(b):
     # Preview image fills the whole tile.
     b.set_geo("P_Iconpng", translate=(0, 0, 0), scale=(1.0, 1.0), size=(128, 96))
     # Logo sits over the lower third, drawn last so it is on top of the screenshot.
+    # NOTE: this pane's W:H aspect is what the code pads logos to (CreateROMIcon
+    # reads it via GetIconPaneAspect("P_HBLogo")), so resizing it here changes the
+    # letterbox/pillarbox target automatically -- no code change needed.
     b.set_geo("P_HBLogo", translate=(0, -30, 0), scale=(1.0, 1.0), size=(104, 28))
     b.reorder(["P_background", "P_Iconpng", "P_HBLogo"])
 

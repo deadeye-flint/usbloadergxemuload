@@ -29,12 +29,19 @@ public:
 	void SetBannerText(const char *text_name, const char *text);
 	void SetBannerPngImage(const char *tex_name, const u8 * img, u32 imgSize);
 	void SetIconPngImage(const char *tex_name, const u8 * img, u32 imgSize);
+	//! Like SetIconPngImage but letterbox/pillarbox the PNG onto a transparent
+	//! canvas of the given width:height aspect first, so a logo whose shape does
+	//! not match its (fixed) pane is centred and padded instead of stretched.
+	void SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect);
+	//! width/height aspect of an icon-layout pane by name (0 if not found).
+	float GetIconPaneAspect(const char *pane_name);
 	void SetBannerTexture(const char *tex_name, const u8 *data, float width, float height, u8 fmt);
 	void SetIconTexture(const char *tex_name, const u8 *data, float width, float height, u8 fmt);
 	void SetBannerTextureScale(float scale);
 	void SetBannerPaneVisible(const char *pane, bool visible);
 private:
 	u8 *LoadTextureFromPng(const u8 * img, u32 imgSize, int *width, int *height);
+	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height);
 	std::vector<u16 *> text_list;
 };
 
