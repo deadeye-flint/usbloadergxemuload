@@ -72,7 +72,11 @@ TEXT_GEO = {
     "T_Gamelogo": ((0, 24, 0), (1.0, 1.0), (120, 34)),
     "T_Console":  ((0, -22, 0), (1.0, 1.0), (120, 24)),
 }
-TEXT_FONTSIZE = {"T_Gamelogo": 20.0, "T_Console": 18.0}
+# Game names run long (e.g. "Metroid Fusion (D, F, E)"); the Textbox has no
+# auto-wrap and the 128px tile scissors overflow, so keep the game-name fallback
+# small enough that a typical name fits on one centred line. Console labels
+# ("NES") are short -- a larger size reads better.
+TEXT_FONTSIZE = {"T_Gamelogo": 12.0, "T_Console": 18.0}
 FONTS = ["wbf1.brfna"]                          # Wii system font (bound by Layout::Load)
 
 
@@ -163,6 +167,7 @@ def make_txt(template, name, geo, mat_index, font_index, font_size):
     string is left as-is -- the runtime always SetText()s a shown text pane."""
     p = bytearray(template)
     p[8] |= 0x01                                   # visible (code hides the unused twin)
+    p[9] = 4                                        # pane origin = centre/centre
     p[10] = 0xFF                                    # base alpha (brlan drives it)
     p[12:28] = name.encode("ascii")[:16].ljust(16, b"\x00")
     (tx, ty, tz), (sx, sy), (w, h) = geo
@@ -172,6 +177,11 @@ def make_txt(template, name, geo, mat_index, font_index, font_size):
     base = 0x4C
     struct.pack_into(">H", p, base + 4, mat_index)
     struct.pack_into(">H", p, base + 6, font_index)
+    # text_alignment = centre/centre: the banner template ships left-aligned
+    # top-left-origin text (good for "Coded by:" rows), which here drew the game
+    # name from the tile centre off the right edge, so only its first glyphs
+    # survived the 128px tile scissor. Centre both so the name is centred.
+    p[base + 8] = 4
     struct.pack_into(">f", p, base + 24, float(font_size))
     return bytes(p)
 

@@ -524,8 +524,9 @@ int StartUpProcess::FinalizeExecute()
 	//! TV-static layout/animation/textures (my_IplTop_b.brlyt/.brlan, my_TV_*.tpl)
 	//! can be inspected offline. Requires AHBPROT (so the archives actually loaded).
 	//! Enable the define below, rebuild once, pull the SD card, then disable again.
-	//! Must be OFF for any release build.
-	#define DUMP_SYSMENU_ARC
+	//! Must be OFF for any release build. (Archives already dumped to
+	//! sysmenu_dump/ — leave disabled.)
+	//#define DUMP_SYSMENU_ARC
 #ifdef DUMP_SYSMENU_ARC
 	if (SystemMenuResources::Instance()->GetChanSelAsh())
 	{
