@@ -72,11 +72,11 @@ TEXT_GEO = {
     "T_Gamelogo": ((0, 24, 0), (1.0, 1.0), (120, 34)),
     "T_Console":  ((0, -22, 0), (1.0, 1.0), (120, 24)),
 }
-# Game names run long (e.g. "Metroid Fusion (D, F, E)"); the Textbox has no
-# auto-wrap and the 128px tile scissors overflow, so keep the game-name fallback
-# small enough that a typical name fits on one centred line. Console labels
-# ("NES") are short -- a larger size reads better.
-TEXT_FONTSIZE = {"T_Gamelogo": 12.0, "T_Console": 18.0}
+# Game names run long (e.g. "Metroid Fusion (D, F, E)") and the Textbox has no
+# auto-wrap, so a long name's ends clip against the 128px tile scissor -- but the
+# centred middle stays legible. Keep the font big enough to actually read on the
+# tile (12px vanished); the detail-banner title pane uses 27px for reference.
+TEXT_FONTSIZE = {"T_Gamelogo": 20.0, "T_Console": 18.0}
 FONTS = ["wbf1.brfna"]                          # Wii system font (bound by Layout::Load)
 
 

@@ -253,9 +253,11 @@ cover views (§1) and the icon screenshot layer; the detail banner ignores it.
   the banner (`"Coded by:"` rows) ship **top-left origin + left alignment**. On
   the icon that drew the game name from the tile centre off the right edge, so
   the 128px tile scissor left only its first glyphs (e.g. `"Metroid Fusion…"` →
-  `"oid"`). `make_txt` now forces centre/centre origin + alignment, and the
-  game-name font is small (12px) because the Textbox has **no auto-wrap** and
-  long names overflow the tile. Fixed 2026-12-22.
+  `"oid"`). `make_txt` now forces centre/centre origin + alignment (matching the
+  working `T_name` banner pane). The Textbox has **no auto-wrap**, so a long
+  name's ends clip against the 128px tile scissor while its centred middle stays
+  legible; the font is kept readable (20px — 12px was too small to see).
+  Fixed 2026-12-22.
 - **pic1 UV coords must be an explicit 0..1 quad.** The template pic1 pane
   cloned by `rom_icon_build.py` shipped bogus bottom-corner UVs (`V=6.0`), which
   sampled each texture 0..6 vertically: the whole image squashed into the top
