@@ -10,6 +10,7 @@
 #include "Controls/DeviceHandler.hpp"
 #include "wad/nandtitle.h"
 #include "SystemMenu/SystemMenuResources.h"
+#include "utils/U8Archive.h"
 #include "system/IosLoader.h"
 #include "libs/libruntimeiospatch/runtimeiospatch.h"
 #include "utils/timer.h"
@@ -518,6 +519,30 @@ int StartUpProcess::FinalizeExecute()
 		Settings.gameDisplay = LIST_MODE;
 		Settings.GameWindowMode = GAMEWINDOW_DISC;
 	}
+
+	//! Debug-only: dump the extracted System Menu channel archives to SD so the
+	//! TV-static layout/animation/textures (my_IplTop_b.brlyt/.brlan, my_TV_*.tpl)
+	//! can be inspected offline. Requires AHBPROT (so the archives actually loaded).
+	//! Enable the define below, rebuild once, pull the SD card, then disable again.
+	//! Must be OFF for any release build.
+	#define DUMP_SYSMENU_ARC
+#ifdef DUMP_SYSMENU_ARC
+	if (SystemMenuResources::Instance()->GetChanSelAsh())
+	{
+		U8Archive chanSel(SystemMenuResources::Instance()->GetChanSelAsh(),
+						  SystemMenuResources::Instance()->GetChanSelAshSize());
+		chanSel.Extract("sd:/sysmenu_dump/chanSel/");
+	}
+	else
+		gprintf("DUMP_SYSMENU_ARC: chanSel not loaded (no AHBPROT?)\n");
+
+	if (SystemMenuResources::Instance()->GetChanTtlAsh())
+	{
+		U8Archive chanTtl(SystemMenuResources::Instance()->GetChanTtlAsh(),
+						  SystemMenuResources::Instance()->GetChanTtlAshSize());
+		chanTtl.Extract("sd:/sysmenu_dump/chanTtl/");
+	}
+#endif
 
 	LoadNewTheme();
 	gprintf("\tLoading font...%s\n", Theme::LoadFont(Settings.ConfigPath) ? "done" : "failed (using default)");

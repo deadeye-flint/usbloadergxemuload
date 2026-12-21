@@ -44,6 +44,11 @@ public:
 	virtual u32 FileDescriptor( const std::string &path ) const{ return FileDescriptor( path.c_str() ); }
 	virtual u8* GetFileFromFd( u32 fd, u32 *size = NULL )const;
 
+	// extracts every file in the archive to destPath, recreating the internal
+	// folder structure. Files are written raw (as stored in the archive).
+	// Intended for offline inspection of embedded layouts/textures.
+	virtual bool Extract( const char *destPath ) const;
+
 
 protected:
 	struct U8Header

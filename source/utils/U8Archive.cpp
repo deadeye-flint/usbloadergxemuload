@@ -18,12 +18,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <string>
+#include <vector>
 
 #include "ash.h"
 #include "lz77.h"
 #include "gecko.h"
 #include "U8Archive.h"
 #include "uncompress.h"
+#include "FileOperations/fileops.h"
 
 #define RU(N, S) ((((N) + (S) - 1) / (S)) * (S))
 
@@ -550,5 +553,72 @@ u8* U8NandArchive::GetFileAllocated( const char *path, u32 *size ) const
 	// flush the cache so if there are any textures in this data, it will be ready for the GX
 	DCFlushRange( ret2, len );
 	return ret2;
+}
+
+bool U8Archive::Extract( const char *destPath ) const
+{
+	if( !fst || !name_table || !destPath )
+	{
+		gprintf( "U8::Extract: archive not loaded\n" );
+		return false;
+	}
+
+	// fst[0] is the root directory; its filelen is the total entry count
+	const u32 count = fst[ 0 ].filelen;
+
+	std::string root = destPath;
+	if( root.empty() || root[ root.size() - 1 ] != '/' )
+		root += '/';
+	CreateSubfolder( root.c_str() );
+
+	// directory stack: for each open folder, the entry index it ends at and
+	// the accumulated output path prefix.
+	std::vector<u32> dirEnd;
+	std::vector<std::string> dirPrefix;
+	dirEnd.push_back( count );   // the root spans every entry
+	dirPrefix.push_back( root );
+
+	u32 written = 0;
+	for( u32 i = 1; i < count; i++ )
+	{
+		// leave any folders whose range has ended
+		while( dirEnd.size() > 1 && i >= dirEnd.back() )
+		{
+			dirEnd.pop_back();
+			dirPrefix.pop_back();
+		}
+
+		const char *name = FstName( &fst[ i ] );
+		if( !name )
+			continue;
+
+		if( fst[ i ].filetype )   // directory entry: filelen is its end index
+		{
+			std::string sub = dirPrefix.back() + name + "/";
+			CreateSubfolder( sub.c_str() );
+			dirEnd.push_back( fst[ i ].filelen );
+			dirPrefix.push_back( sub );
+		}
+		else                      // file entry
+		{
+			std::string out = dirPrefix.back() + name;
+			u32 size = fst[ i ].filelen;
+			const u8 *src = data + fst[ i ].fileoffset;
+
+			FILE *f = fopen( out.c_str(), "wb" );
+			if( !f )
+			{
+				gprintf( "U8::Extract: cannot write '%s'\n", out.c_str() );
+				continue;
+			}
+			if( size )
+				fwrite( src, 1, size, f );
+			fclose( f );
+			written++;
+		}
+	}
+
+	gprintf( "U8::Extract: wrote %u file(s) to '%s'\n", written, root.c_str() );
+	return true;
 }
 
