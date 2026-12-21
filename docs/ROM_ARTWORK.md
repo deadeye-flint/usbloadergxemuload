@@ -168,17 +168,27 @@ Alpha drives crossfades directly (each pic1 renders at its own `header->alpha`).
 
 ## 6. The channel icon (`CreateROMIcon` + `rom_icon_build.py`)
 
-Five layers, z-order back→front. Geometry lives in `GEO` (`rom_icon_build.py`);
-the C++ fills each texture by name, falling back to `gc_icon_bg.png` when the art
-is missing.
+Five image layers + two fallback-text panes. Image geometry lives in `GEO`,
+text geometry in `TEXT_GEO` (`rom_icon_build.py`). The C++ fills each by name and
+picks image-or-fallback per layer:
 
-| Pane / texture | Source (code) | Geometry | Role |
+| Pane / texture | Source (code) | Fallback | Geometry |
 |---|---|---|---|
-| `P_Background` / `Background.tpl` | solid black, `SetIconSolid` (runtime 4×4 RGBA8) | 128×96 | backdrop |
-| `P_Title` / `Title.tpl` | `titles/<title>.png` | 128×96 | fills window (stage 1) |
-| `P_Screenshot` / `Screenshot.tpl` | `LoadROMPreviewPng` (RomImageType, §8) | 128×96, scale 1.3 + pan via brlan | panning shot (stage 2–3) |
-| `P_Console` / `Console.tpl` | `roms.conf` `icon` (aspect-padded square) | 32×32 @ y −24 | bottom half (stage 4) |
-| `P_Gamelogo` / `Gamelogo.tpl` | `logos/<title>.png` (aspect-padded) | 128×38 @ y +24 | top half (stage 4) |
+| `P_Background` / `Background.tpl` | solid black, `SetIconSolid` (runtime 4×4 RGBA8) | — | 128×96 |
+| `P_Title` / `Title.tpl` | `titles/<title>.png` | screenshot → `channel_rom_default_screen.png` | 128×96 |
+| `P_Screenshot` / `Screenshot.tpl` | `LoadROMPreviewPng` (RomImageType, §8) | `channel_rom_default_screen.png` | 128×96, scale 1.3 + pan (brlan) |
+| `P_Gamelogo` / `Gamelogo.tpl` | `logos/<title>.png` (aspect-padded) | **`T_Gamelogo` text** = game name | 128×38 @ y +24 |
+| `P_Console` / `Console.tpl` | `roms.conf` `icon` (aspect-padded) | **`T_Console` text** = console name | 32×32 @ y −24 |
+
+**Fallback text panes** `T_Gamelogo` / `T_Console` (`txt1`, cloned from the
+banner member) sit over their image twins and render with the **Wii system font**
+(`fnl1` → `wbf1.brfna`, bound by `Layout::Load`; available in banner-grid mode).
+`CreateROMIcon` shows exactly one twin per layer via `SetIconPaneVisible` and sets
+the string via `SetIconText`. Each text pane shares its twin's alpha animation, so
+the fallback crossfades identically (`Textbox::Draw` applies the pane alpha). The
+text material is a `texmap=0` colour material (mat index 5); `fnl1` + the two
+`txt1` panes are added by `rom_icon_build.py` (which lifts the `txt1`/material
+templates from the banner member).
 
 **Animation timeline** (loop = **810 frames** ≈ 13.5 s @60 fps; PAL50 ~20%
 faster). Alpha via `RLVC 0x10`; pan via `RLPA` target 0; scale via targets 6/7:
@@ -226,8 +236,9 @@ the close-up always shows the richest art.
   so logos keep their proportions instead of stretching. `CreateROMIcon` reads
   the live aspect via `GetIconPaneAspect("P_Gamelogo")` / `"P_Console"`, so
   resizing those panes in `rom_icon_build.py` auto-updates the padding target.
-- `SetBannerText(pane, str)`, `SetBannerPaneVisible(pane, bool)` — banner member
-  only (icon panes can't be hidden; hence the `gc_icon_bg` fallback).
+- `SetBannerText(pane, str)`, `SetBannerPaneVisible(pane, bool)` — banner member.
+- `SetIconText(pane, str)`, `SetIconPaneVisible(pane, bool)` — icon member
+  (added for the fallback text panes; mirror the banner versions on `layout_icon`).
 
 `RomImageType` (`SettingsEnums.h`: SCREENSHOT/COVER/ARTWORK; default SCREENSHOT)
 sets the preview folder tried first (then the other two) in `LoadROMPreviewPng`.

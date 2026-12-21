@@ -27,6 +27,8 @@ public:
 	CustomBanner();
 	virtual ~CustomBanner();
 	void SetBannerText(const char *text_name, const char *text);
+	//! Set the string of a text pane in the icon layout (fallback text panes).
+	void SetIconText(const char *text_name, const char *text);
 	void SetBannerPngImage(const char *tex_name, const u8 * img, u32 imgSize);
 	void SetIconPngImage(const char *tex_name, const u8 * img, u32 imgSize);
 	//! Like SetIconPngImage but letterbox/pillarbox the PNG onto a transparent
@@ -39,6 +41,8 @@ public:
 	void SetIconTexture(const char *tex_name, const u8 *data, float width, float height, u8 fmt);
 	void SetBannerTextureScale(float scale);
 	void SetBannerPaneVisible(const char *pane, bool visible);
+	//! Show/hide a pane in the icon layout (used to pick image vs fallback text).
+	void SetIconPaneVisible(const char *pane, bool visible);
 private:
 	u8 *LoadTextureFromPng(const u8 * img, u32 imgSize, int *width, int *height);
 	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height);

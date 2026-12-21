@@ -581,32 +581,19 @@ static void SetIconSolid(CustomBanner *banner, const char *tex, u8 r, u8 g, u8 b
 	banner->SetIconTexture(tex, tile, 4, 4, GX_TF_RGBA8);
 }
 
-//! Load <folder><title>.png into tex (padded to paneAspect if > 0), falling back
-//! to the plain backdrop when the folder is unset or the file is missing.
-static void SetIconArt(CustomBanner *banner, const discHdr *header, const char *tex,
-					   const std::string &folder, float paneAspect)
+//! Load <folder><title>.png into a fresh buffer (caller frees), or NULL if the
+//! folder is unset / the file is missing.
+static u8 *LoadRomArtPng(const discHdr *header, const std::string &folder, u32 *size)
 {
+	*size = 0;
+	if (folder.empty())
+		return NULL;
+	char path[300];
+	snprintf(path, sizeof(path), "%s%s.png", folder.c_str(), header->title);
 	u8 *data = NULL;
-	u32 size = 0;
-	if (!folder.empty())
-	{
-		char path[300];
-		snprintf(path, sizeof(path), "%s%s.png", folder.c_str(), header->title);
-		if (CheckFile(path))
-			LoadFileToMem(path, &data, &size);
-	}
-	if (data)
-	{
-		if (paneAspect > 0.0f)
-			banner->SetIconPngImageAspect(tex, data, size, paneAspect);
-		else
-			banner->SetIconPngImage(tex, data, size);
-		free(data);
-	}
-	else
-	{
-		banner->SetIconPngImage(tex, Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
-	}
+	if (CheckFile(path))
+		LoadFileToMem(path, &data, size);
+	return data;
 }
 
 CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
@@ -617,47 +604,80 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	CustomBanner *newBanner = new CustomBanner;
 	newBanner->LoadIcon(Resources::GetFile("rom_banner.bnr"), Resources::GetFileSize("rom_banner.bnr"));
 
-	// 1) Screenshot layer: the preview image (multi-folder lookup / RomImageType).
-	u8 *pngData = NULL;
-	u32 pngSize = 0;
-	LoadROMPreviewPng(header, sys, &pngData, &pngSize, Settings.RomImageType);
-	if (pngData)
+	// Ultimate fallback image for the screenshot/title layers.
+	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");
+	u32 defltSize = Resources::GetFileSize("channel_rom_default_screen.png");
+
+	// Preview image (screenshot/cover/artwork per RomImageType) — reused as the
+	// title fallback, so load it once.
+	u8 *preview = NULL;
+	u32 previewSize = 0;
+	LoadROMPreviewPng(header, sys, &preview, &previewSize, Settings.RomImageType);
+
+	// 1) Screenshot layer: preview, else the default screen.
+	if (preview)
+		newBanner->SetIconPngImage("Screenshot.tpl", preview, previewSize);
+	else
+		newBanner->SetIconPngImage("Screenshot.tpl", deflt, defltSize);
+
+	// 2) Title-screen layer: titles/<title>.png, else the screenshot, else default.
+	u8 *titlePng = NULL;
+	u32 titleSize = 0;
+	if (art)
+		titlePng = LoadRomArtPng(header, art->title, &titleSize);
+	if (titlePng)
 	{
-		newBanner->SetIconPngImage("Screenshot.tpl", pngData, pngSize);
-		free(pngData);
+		newBanner->SetIconPngImage("Title.tpl", titlePng, titleSize);
+		free(titlePng);
+	}
+	else if (preview)
+		newBanner->SetIconPngImage("Title.tpl", preview, previewSize);
+	else
+		newBanner->SetIconPngImage("Title.tpl", deflt, defltSize);
+
+	if (preview)
+		free(preview);
+
+	// 3) Game-logo layer: logos/<title>.png (aspect-padded); else the game name
+	//    as text in the twin T_Gamelogo pane. Only the chosen twin stays visible.
+	u8 *logoData = NULL;
+	u32 logoSize = 0;
+	if (art)
+		logoData = LoadRomArtPng(header, art->logo, &logoSize);
+	if (logoData)
+	{
+		float logoAspect = newBanner->GetIconPaneAspect("P_Gamelogo");
+		if (logoAspect <= 0.0f)
+			logoAspect = 128.0f / 38.0f;
+		newBanner->SetIconPngImageAspect("Gamelogo.tpl", logoData, logoSize, logoAspect);
+		free(logoData);
+		newBanner->SetIconPaneVisible("T_Gamelogo", false);
 	}
 	else
 	{
-		newBanner->SetIconPngImage("Screenshot.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+		newBanner->SetIconText("T_Gamelogo", GameTitles.GetTitle(header));
+		newBanner->SetIconPaneVisible("P_Gamelogo", false);
 	}
 
-	// 2) Title-screen layer: titles/<title>.png, stretched to fill the window.
-	SetIconArt(newBanner, header, "Title.tpl", art ? art->title : std::string(), 0.0f);
-
-	// 3) Game-logo layer: logos/<title>.png, padded to the pane aspect so it is
-	//    centred with transparent bars instead of stretched.
-	float logoAspect = newBanner->GetIconPaneAspect("P_Gamelogo");
-	if (logoAspect <= 0.0f)
-		logoAspect = 128.0f / 38.0f;
-	SetIconArt(newBanner, header, "Gamelogo.tpl", art ? art->logo : std::string(), logoAspect);
-
-	// 4) Console-icon layer: per-system 32x32 icon from the roms.conf 'icon' key,
-	//    padded square to the pane aspect.
+	// 4) Console-icon layer: roms.conf 'icon' (aspect-padded square); else the
+	//    console name as text in the twin T_Console pane.
 	u8 *icoData = NULL;
 	u32 icoSize = 0;
 	if (sys && sys->icon[0] && CheckFile(sys->icon))
 		LoadFileToMem(sys->icon, &icoData, &icoSize);
-	float conAspect = newBanner->GetIconPaneAspect("P_Console");
-	if (conAspect <= 0.0f)
-		conAspect = 1.0f;
 	if (icoData)
 	{
+		float conAspect = newBanner->GetIconPaneAspect("P_Console");
+		if (conAspect <= 0.0f)
+			conAspect = 1.0f;
 		newBanner->SetIconPngImageAspect("Console.tpl", icoData, icoSize, conAspect);
 		free(icoData);
+		newBanner->SetIconPaneVisible("T_Console", false);
 	}
 	else
 	{
-		newBanner->SetIconPngImage("Console.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+		newBanner->SetIconText("T_Console", sys ? sys->name : "");
+		newBanner->SetIconPaneVisible("P_Console", false);
 	}
 
 	// 5) Solid black backdrop, visible behind the logo + console in the final stage.
