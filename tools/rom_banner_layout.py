@@ -103,7 +103,11 @@ def edit_file(path, fn):
 # the ROM layout
 # ---------------------------------------------------------------------------
 def rom_icon(b):
-    """128x96 channel tile: full-bleed preview with the logo overlaid on top."""
+    """DEPRECATED for the shipped banner: the animated 5-layer channel icon is
+    now built by rom_icon_build.py (which rewrites icon.brlyt + icon.brlan). This
+    old 3-pane geometry pass is kept only for reference / the non-animated path.
+
+    128x96 channel tile: full-bleed preview with the logo overlaid on top."""
     # Preview image fills the whole tile.
     b.set_geo("P_Iconpng", translate=(0, 0, 0), scale=(1.0, 1.0), size=(128, 96))
     # Logo sits over the lower third, drawn last so it is on top of the screenshot.

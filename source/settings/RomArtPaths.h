@@ -17,6 +17,7 @@ struct RomArtFolders
 	std::string screenshot;   // <emu>/screenshots/
 	std::string artwork;      // <emu>/artwork/
 	std::string logo;         // <emu>/logos/   (sibling of covers)
+	std::string title;        // <emu>/titles/  (sibling of covers)
 	bool resolved;            // true if at least one folder was determined
 };
 

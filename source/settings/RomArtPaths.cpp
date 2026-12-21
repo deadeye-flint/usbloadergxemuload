@@ -111,7 +111,7 @@ static bool ResolveFromSettingsXml(const RomSystem *sys, RomArtFolders &out)
 		any = true;
 	}
 
-	// Logo folder (not in settings.xml): sibling of the cover folder.
+	// Logo and title folders (not in settings.xml): siblings of the cover folder.
 	if (!out.cover.empty())
 	{
 		std::string c = out.cover;
@@ -119,7 +119,10 @@ static bool ResolveFromSettingsXml(const RomSystem *sys, RomArtFolders &out)
 			c.erase(c.size() - 1);
 		size_t slash = c.find_last_of('/');
 		if (slash != std::string::npos)
-			out.logo = c.substr(0, slash + 1) + "logos/";
+		{
+			out.logo  = c.substr(0, slash + 1) + "logos/";
+			out.title = c.substr(0, slash + 1) + "titles/";
+		}
 	}
 
 	return any;
@@ -136,6 +139,7 @@ static bool ResolveFromArtPath(const RomSystem *sys, RomArtFolders &out)
 	out.screenshot = base + "screenshots/";
 	out.artwork    = base + "artwork/";
 	out.logo       = base + "logos/";
+	out.title      = base + "titles/";
 	return true;
 }
 
@@ -158,9 +162,9 @@ const RomArtFolders & GetRomArtFolders(const RomSystem *sys)
 	else if (ResolveFromArtPath(sys, folders))
 		folders.resolved = true;
 
-	gprintf("RomArt[%s]: resolved=%d cover='%s' screenshot='%s' artwork='%s' logo='%s'\n",
+	gprintf("RomArt[%s]: resolved=%d cover='%s' screenshot='%s' artwork='%s' logo='%s' title='%s'\n",
 	        sys->name, folders.resolved, folders.cover.c_str(), folders.screenshot.c_str(),
-	        folders.artwork.c_str(), folders.logo.c_str());
+	        folders.artwork.c_str(), folders.logo.c_str(), folders.title.c_str());
 
 	ArtCache[sys->name] = folders;
 	return ArtCache[sys->name];

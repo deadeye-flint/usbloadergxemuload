@@ -14,6 +14,7 @@ typedef struct _RomSystem
 	char roms_path[150];    // root directory of ROMs for this system
 	char fallback_cover[150]; // per-system fallback cover image (may be empty)
 	char art_path[150];     // OPTIONAL art root override; empty = auto-discover via settings.xml
+	char icon[150];         // per-system console icon (e.g. 32x32 png) for the channel banner
 } RomSystem;
 
 //! INI-like parser for roms.conf:

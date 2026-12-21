@@ -425,3 +425,55 @@ straight to `CreateROMIcon` and never calls `Load()`, so ROMs can't pick up a
 per-game `.bnr`. Implementing the §4b hand-made override (load
 `{art_path}/banners/{title}.bnr` when present, else compose) is what would let
 a ROM channel have its own richer animation like the cached GC banners.
+
+---
+
+## 10. Animated channel icon (5-layer, implemented)
+
+The composed ROM channel **icon** (the 128×96 tile in the banner grid, built by
+`OpeningBNR::CreateROMIcon`) now plays a timed, looping animation instead of the
+stock screenshot/logo crossfade. Five named layers (z-order back→front):
+
+| Pane / texture | Source | Role |
+|---|---|---|
+| `P_Background` / `Background.tpl` | solid black, filled at runtime (`SetIconSolid`) | backdrop |
+| `P_Title` / `Title.tpl` | `titles/<rom>.png` (sibling of `covers/`) | fills window, stage 1 |
+| `P_Screenshot` / `Screenshot.tpl` | preview (`LoadROMPreviewPng`) | 1.3× pan, stages 2–3 |
+| `P_Console` / `Console.tpl` | `roms.conf` `icon =` (per-system, ~32×32) | bottom half, stage 4 |
+| `P_Gamelogo` / `Gamelogo.tpl` | `logos/<rom>.png` (aspect-padded) | top half, stage 4 |
+
+Each texture is swapped by name at runtime; missing art falls back to
+`gc_icon_bg.png`. The `titles/` folder is resolved as a sibling of `covers/`
+exactly like `logos/` (`RomArtPaths.cpp`, `RomArtFolders::title`). The console
+icon path comes from the new `icon =` key in `roms.conf` (`RomSystem::icon`).
+
+**Timeline** (loop = 810 frames ≈ 13.5 s @60 fps; PAL50 ~20% faster):
+title hold 5 s → crossfade 0.5 s → screenshot pans left 3 s (1.3×, left edge →
+right edge) → crossfade 0.5 s → logo (top) + console (bottom) over black, hold
+4 s → fade back to title 0.5 s.
+
+### Tooling / regeneration
+
+The animation lives in `rom_banner.bnr`'s icon member (`icon.brlyt` +
+`icon.brlan`). Two new tools author it:
+
+- `tools/brlan.py` — RLAN (`.brlan`) encoder + dumper; byte layout mirrors
+  `source/banner/Animator.cpp`. `dump` / `selftest` subcommands.
+- `tools/rom_icon_build.py` — rewrites the icon member (5 panes/materials/
+  textures + the animation) and self-validates by re-parsing like `Layout::Load`.
+
+Regenerate the shipped asset (preserves the banner member untouched):
+
+```sh
+python3 tools/bnrtool.py unpack data/binary/rom_banner.bnr /tmp/rb
+python3 tools/rom_icon_build.py /tmp/rb
+python3 tools/bnrtool.py repack /tmp/rb data/binary/rom_banner.bnr
+```
+
+`tools/rom_banner_layout.py`'s `rom_icon()` is superseded by `rom_icon_build.py`
+for the animated icon; it still documents the detail-window `banner.brlyt`
+geometry.
+
+**Not yet verified on hardware** (no Wii session yet). The brlyt/brlan are
+validated offline against the loader's own parse logic, but the on-screen result
+(timing, alpha blending, scissor clipping of the 1.3× screenshot) needs a Wii.

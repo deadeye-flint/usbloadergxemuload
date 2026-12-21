@@ -570,58 +570,98 @@ static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **
 	return false;
 }
 
+//! Fill a named icon texture with one opaque colour. GX_TF_RGBA8 is tiled in
+//! 4x4 blocks (16 AR pairs then 16 GB pairs); for a solid colour a single tile
+//! stretched over the pane is enough, so no PNG/asset is needed for the backdrop.
+static void SetIconSolid(CustomBanner *banner, const char *tex, u8 r, u8 g, u8 b)
+{
+	u8 tile[64];
+	for (int i = 0; i < 16; i++) { tile[i * 2] = 0xFF; tile[i * 2 + 1] = r; }      // A, R
+	for (int i = 0; i < 16; i++) { tile[32 + i * 2] = g; tile[32 + i * 2 + 1] = b; } // G, B
+	banner->SetIconTexture(tex, tile, 4, 4, GX_TF_RGBA8);
+}
+
+//! Load <folder><title>.png into tex (padded to paneAspect if > 0), falling back
+//! to the plain backdrop when the folder is unset or the file is missing.
+static void SetIconArt(CustomBanner *banner, const discHdr *header, const char *tex,
+					   const std::string &folder, float paneAspect)
+{
+	u8 *data = NULL;
+	u32 size = 0;
+	if (!folder.empty())
+	{
+		char path[300];
+		snprintf(path, sizeof(path), "%s%s.png", folder.c_str(), header->title);
+		if (CheckFile(path))
+			LoadFileToMem(path, &data, &size);
+	}
+	if (data)
+	{
+		if (paneAspect > 0.0f)
+			banner->SetIconPngImageAspect(tex, data, size, paneAspect);
+		else
+			banner->SetIconPngImage(tex, data, size);
+		free(data);
+	}
+	else
+	{
+		banner->SetIconPngImage(tex, Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+	}
+}
+
 CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 {
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
-
-	u8 *pngData = NULL;
-	u32 pngSize = 0;
-	LoadROMPreviewPng(header, sys, &pngData, &pngSize, Settings.RomImageType);
+	const RomArtFolders *art = sys ? &GetRomArtFolders(sys) : NULL;
 
 	CustomBanner *newBanner = new CustomBanner;
 	newBanner->LoadIcon(Resources::GetFile("rom_banner.bnr"), Resources::GetFileSize("rom_banner.bnr"));
 
+	// 1) Screenshot layer: the preview image (multi-folder lookup / RomImageType).
+	u8 *pngData = NULL;
+	u32 pngSize = 0;
+	LoadROMPreviewPng(header, sys, &pngData, &pngSize, Settings.RomImageType);
 	if (pngData)
 	{
-		newBanner->SetIconPngImage("Iconpng.tpl", pngData, pngSize);
+		newBanner->SetIconPngImage("Screenshot.tpl", pngData, pngSize);
 		free(pngData);
 	}
 	else
 	{
-		newBanner->SetIconPngImage("Iconpng.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+		newBanner->SetIconPngImage("Screenshot.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
 	}
 
-	// Logo overlay: logos/<title>.png if present, otherwise the plain backdrop
-	// (matching the GC icon, which fills HBLogo with gc_icon_bg).
-	u8 *logoData = NULL;
-	u32 logoSize = 0;
-	if (sys)
-	{
-		const RomArtFolders &art = GetRomArtFolders(sys);
-		if (!art.logo.empty())
-		{
-			char path[300];
-			snprintf(path, sizeof(path), "%s%s.png", art.logo.c_str(), header->title);
-			if (CheckFile(path))
-				LoadFileToMem(path, &logoData, &logoSize);
-		}
-	}
+	// 2) Title-screen layer: titles/<title>.png, stretched to fill the window.
+	SetIconArt(newBanner, header, "Title.tpl", art ? art->title : std::string(), 0.0f);
 
-	if (logoData)
+	// 3) Game-logo layer: logos/<title>.png, padded to the pane aspect so it is
+	//    centred with transparent bars instead of stretched.
+	float logoAspect = newBanner->GetIconPaneAspect("P_Gamelogo");
+	if (logoAspect <= 0.0f)
+		logoAspect = 128.0f / 38.0f;
+	SetIconArt(newBanner, header, "Gamelogo.tpl", art ? art->logo : std::string(), logoAspect);
+
+	// 4) Console-icon layer: per-system 32x32 icon from the roms.conf 'icon' key,
+	//    padded square to the pane aspect.
+	u8 *icoData = NULL;
+	u32 icoSize = 0;
+	if (sys && sys->icon[0] && CheckFile(sys->icon))
+		LoadFileToMem(sys->icon, &icoData, &icoSize);
+	float conAspect = newBanner->GetIconPaneAspect("P_Console");
+	if (conAspect <= 0.0f)
+		conAspect = 1.0f;
+	if (icoData)
 	{
-		// Logos vary in aspect ratio; pad to the logo pane's aspect so they are
-		// centred with transparent bars instead of stretched. Aspect is read from
-		// the P_HBLogo pane (authored in rom_banner.bnr) with a sane fallback.
-		float logoAspect = newBanner->GetIconPaneAspect("P_HBLogo");
-		if (logoAspect <= 0.0f)
-			logoAspect = 104.0f / 28.0f;
-		newBanner->SetIconPngImageAspect("HBLogo.tpl", logoData, logoSize, logoAspect);
-		free(logoData);
+		newBanner->SetIconPngImageAspect("Console.tpl", icoData, icoSize, conAspect);
+		free(icoData);
 	}
 	else
 	{
-		newBanner->SetIconPngImage("HBLogo.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+		newBanner->SetIconPngImage("Console.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
 	}
+
+	// 5) Solid black backdrop, visible behind the logo + console in the final stage.
+	SetIconSolid(newBanner, "Background.tpl", 0, 0, 0);
 
 	return newBanner;
 }
