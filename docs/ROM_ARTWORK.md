@@ -249,6 +249,12 @@ cover views (§1) and the icon screenshot layer; the detail banner ignores it.
 
 ## 9. Gotchas & open items
 
+- **pic1 UV coords must be an explicit 0..1 quad.** The template pic1 pane
+  cloned by `rom_icon_build.py` shipped bogus bottom-corner UVs (`V=6.0`), which
+  sampled each texture 0..6 vertically: the whole image squashed into the top
+  ~1/6 of the tile with the last row clamp-smeared to the bottom (horizontal was
+  fine). `make_pic` now rewrites all four corners `(0,0)(1,0)(0,1)(1,1)`
+  explicitly — never trust the template's UVs. Fixed 2026-12-21.
 - **Not hardware-verified.** The icon brlyt/brlan validate against the loader's
   own parse logic offline; on-screen timing, alpha blending, and the 1.3×
   scissor clip need a Wii.

@@ -148,6 +148,12 @@ def make_pic(template128, name, mat_index, geo):
     struct.pack_into(">ff", p, 60, float(sx), float(sy))
     struct.pack_into(">ff", p, 68, float(w), float(h))
     struct.pack_into(">H", p, 0x5C, mat_index)      # material index
+    # UV coords: 1 texcoord set, 4 corners (TL, TR, BL, BR). The template pane
+    # ships bogus V=6.0 bottom coords, which squash the texture into the top ~1/6
+    # of the quad and clamp-smear the last row down; rewrite a clean 0..1 quad.
+    p[0x5E] = 1                                      # numUV (one set)
+    for i, (u, v) in enumerate(((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0))):
+        struct.pack_into(">ff", p, 0x60 + i * 8, u, v)
     return bytes(p)
 
 
