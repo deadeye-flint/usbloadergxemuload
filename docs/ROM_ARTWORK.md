@@ -270,6 +270,16 @@ transparent GX texels via the existing `GDImageToRGBA8` alpha path.
 Only the logo is padded; the full-bleed screenshot (`Iconpng.tpl`) still
 stretches to fill the tile by design.
 
+**⚠ Open — verify on hardware (not yet tested):** the padding assumes
+`gdImageCopy` preserves **per-pixel alpha**. This holds for truecolor PNGs
+(what most logos are), but a *palette* PNG with transparency may not copy its
+alpha cleanly onto the truecolor canvas. Symptom to watch for: a logo shows a
+black (or opaque) box instead of transparent bars. If that happens, the fix is
+to force the source to truecolor before the copy — e.g. `gdImageCreateFromPngPtr`
+usually returns truecolor, but add an explicit `gdImagePaletteToTrueColor(gdImg)`
+right after the decode in `LoadTextureFromPngPadded`. Revisit once the user has
+hardware-tested with a mix of logo PNGs.
+
 ### 6.3 Animation (not yet touched)
 
 Geometry edits only change *static* position/size. The motion (fade, scale-
