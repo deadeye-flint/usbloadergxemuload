@@ -22,16 +22,8 @@ misrepresented as being the original software.
 3. This notice may not be removed or altered from any source
 distribution.
 */
-#include <cstring>
-#include <map>
-#include <string>
 #include "Textbox.h"
 #include "Layout.h"
-#include "gecko.h"
-
-//! ROM channel-icon fallback-text diagnostics. Logs (rate-limited) why the
-//! T_Gamelogo / T_Console text panes do or don't draw. Remove before release.
-#define ICON_TEXT_DEBUG
 
 void Textbox::Load(Pane::Header *file)
 {
@@ -167,51 +159,15 @@ void Textbox::SetupGX(const BannerResources& resources) const
 
 void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const float ws_scale, Mtx &modelview) const
 {
-#ifdef ICON_TEXT_DEBUG
-	// Track the PEAK own-pane alpha (header->alpha, the animator's direct output)
-	// each "T_*" pane reaches over the whole loop, keyed by pane name. Log only on
-	// a new high-water alpha, so we see IF/WHEN the fallback text's animator ever
-	// drives it opaque, plus parent_alpha (post-ancestor-multiply) and geometry at
-	// that moment -- without flooding the file at 60fps.
-	static std::map<std::string, u8> s_peak;
-	const bool dbgPane = (strncmp(getName(), "T_", 2) == 0);
-	#define ICON_DBG(...) do { if(dbgPane) gprintf(__VA_ARGS__); } while(0)
-	#define ICON_PEAK(reason) do { \
-		if(dbgPane) { \
-			u8 &pk = s_peak[getName()]; \
-			if(GetAlpha() > pk) { \
-				pk = GetAlpha(); \
-				gprintf("Textbox[%s]: PEAK alpha=%u paneA=%u colA=%u %s fw=%.1f " \
-					"org=%u/%u algn=%u/%u w=%.1f h=%.1f pos=%.1f,%.1f vis=%d\n", \
-					getName(), parent_alpha, GetAlpha(), header->color[0].a, reason, frameWidth, \
-					GetOriginX(), GetOriginY(), GetAlignHor(), GetAlignVer(), \
-					GetWidth(), GetHeight(), GetPosX(), GetPosY(), (int)GetVisible()); \
-			} \
-		} } while(0)
-#else
-	#define ICON_DBG(...) do {} while(0)
-	#define ICON_PEAK(reason) do {} while(0)
-#endif
-
 	if(!text)
-	{
-		ICON_PEAK("(no-text)");
 		return;
-	}
 
 	if(header->font_index >= resources.fonts.size())
-	{
-		ICON_DBG("Textbox[%s]: font_index %u >= fonts %u (early return)\n",
-			getName(), header->font_index, (unsigned)resources.fonts.size());
 		return;
-	}
 
 	WiiFont *font = resources.fonts[header->font_index];
 	if(!font->IsLoaded())
-	{
-		ICON_DBG("Textbox[%s]: font %u NOT loaded (early return)\n", getName(), header->font_index);
 		return;
-	}
 
 	// Ugly...but doing it by going through all panes is more ugly
 	// TODO: move it to somewhere else
@@ -219,12 +175,7 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 		((Textbox *) this)->SetTextWidth(font);
 
 	if(lineWidths.empty())
-	{
-		ICON_DBG("Textbox[%s]: empty lineWidths (early return)\n", getName());
 		return;
-	}
-
-	ICON_PEAK("(drawn)");
 
 	SetupGX(resources);
 
@@ -258,23 +209,6 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 	float charWidth = scale * (float)font->CharacterWidth();
 	int lineNumber = 0;
 
-#ifdef ICON_TEXT_DEBUG
-	// Glyph-loop probe: for a "T_*" pane at high alpha, count the quads actually
-	// emitted / Apply failures and log the first glyph's screen pos + texcoords +
-	// vertex-color alpha, a few times only. This is the last unobserved stage.
-	static int s_glyphDbg = 0;
-	const bool gdbg = dbgPane && parent_alpha > 200 && s_glyphDbg < 12;
-	int dbgGlyphs = 0, dbgApplyFail = 0;
-	bool dbgFirst = true;
-	if(gdbg)
-	{
-		++s_glyphDbg;
-		gprintf("Textbox[%s]: GLYPHLOOP a0=%u a1=%u chH=%d chW=%d scale=%.3f charW=%.2f x0=%.1f y0=%.1f fs=%.1f\n",
-			getName(), color0.a, color1.a, font->CharacterHeight(), font->CharacterWidth(),
-			scale, charWidth, xPos, yPos, header->font_size);
-	}
-#endif
-
 	for(const u16 *txtString = text; *txtString != 0; txtString++)
 	{
 		if(*txtString == '\n')
@@ -299,27 +233,8 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 			lastSheetIdx = charInfo->sheetIdx;
 
 			if(!font->Apply(charInfo->sheetIdx))
-			{
-#ifdef ICON_TEXT_DEBUG
-				if(gdbg) ++dbgApplyFail;
-#endif
 				continue;
-			}
 		}
-
-#ifdef ICON_TEXT_DEBUG
-		if(gdbg)
-		{
-			++dbgGlyphs;
-			if(dbgFirst)
-			{
-				dbgFirst = false;
-				gprintf("Textbox[%s]:   glyph '%c' sheet=%u s1=%.3f s2=%.3f t1=%.3f t2=%.3f\n",
-					getName(), (*txtString < 128 ? (char)*txtString : '?'),
-					charInfo->sheetIdx, charInfo->s1, charInfo->s2, charInfo->t1, charInfo->t2);
-			}
-		}
-#endif
 
 		if(charInfo->unk)
 			xPos += scale * (float)charInfo->advanceKerning;
@@ -346,12 +261,6 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 
 		xPos += scale * (float)charInfo->advanceGlyphX;
 	}
-
-#ifdef ICON_TEXT_DEBUG
-	if(gdbg)
-		gprintf("Textbox[%s]: GLYPHLOOP end glyphs=%d applyFail=%d xEnd=%.1f\n",
-			getName(), dbgGlyphs, dbgApplyFail, xPos);
-#endif
 }
 
 void Textbox::ProcessHermiteKey(const KeyType& type, float value)

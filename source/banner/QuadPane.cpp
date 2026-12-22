@@ -21,17 +21,8 @@ misrepresented as being the original software.
 3. This notice may not be removed or altered from any source
 distribution.
 */
-#include <cstring>
-#include <map>
-#include <string>
 #include "QuadPane.h"
 #include "Layout.h"
-#include "gecko.h"
-
-//! ROM channel-icon image-pane (P_*) peak-alpha diagnostics; pairs with the
-//! Textbox version to compare image vs fallback-text visibility. Remove before
-//! release. Keep in sync with the define in Textbox.cpp.
-#define ICON_TEXT_DEBUG
 
 void QuadPane::Load(QuadPane::Header* file)
 {
@@ -77,25 +68,6 @@ void QuadPane::Draw(const BannerResources& resources, u8 render_alpha, const flo
 {
 	if(!header)
 		return;
-
-#ifdef ICON_TEXT_DEBUG
-	// Peak-alpha tracker for the ROM-icon image panes (P_*), mirroring the one in
-	// Textbox::Draw, so P_Gamelogo (image, same logo_alpha curve) can be compared
-	// directly against T_Gamelogo (text), and P_Screenshot/P_Title confirm how far
-	// the loop advances. Remove before release.
-	if(strncmp(getName(), "P_", 2) == 0)
-	{
-		static std::map<std::string, u8> s_peakPic;
-		u8 &pk = s_peakPic[getName()];
-		if(GetAlpha() > pk)
-		{
-			pk = GetAlpha();
-			gprintf("QuadPane[%s]: PEAK alpha=%u paneA=%u org=%u/%u w=%.1f h=%.1f pos=%.1f,%.1f vis=%d\n",
-				getName(), render_alpha, GetAlpha(), GetOriginX(), GetOriginY(),
-				GetWidth(), GetHeight(), GetPosX(), GetPosY(), (int)GetVisible());
-		}
-	}
-#endif
 
 	if (material_index < resources.materials.size())
 	{

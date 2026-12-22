@@ -94,10 +94,6 @@ public:
 	float GetWidth() const { if(!header) return 0.f; return header->width; }
 	float GetHeight() const { if(!header) return 0.f; return header->height; }
 
-	float GetPosX() const { if(!header) return 0.f; return header->translate.x; }
-	float GetPosY() const { if(!header) return 0.f; return header->translate.y; }
-	u8 GetAlpha() const { if(!header) return 0; return header->alpha; }
-
 	bool GetInfluencedAlpha() const { if(!header) return false; return ((header->flags & (1 << FLAG_INFLUENCED_ALPHA)) != 0); }
 	void SetInfluencedAlpha(bool influenced)
 	{

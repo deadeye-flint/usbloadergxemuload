@@ -5,7 +5,7 @@
 #include <malloc.h>
 #include <sys/iosupport.h>
 
-#define DEBUG_TO_FILE
+// #define DEBUG_TO_FILE // logs every gprintf to sd:/debug.txt; off for release
 // #define WIFI_GECKO // don't keep this for released build
 
 #ifdef WIFI_GECKO
