@@ -1,0 +1,505 @@
+#!/usr/bin/env python3
+"""bnr_preview.py - build a standalone HTML preview of a ROM channel-icon .bnr.
+
+Extracts the animated *icon* member (icon.brlyt geometry + icon.brlan timeline)
+from a rom_banner .bnr and emits a self-contained HTML file that replays the
+animation on a <canvas>, so you can eyeball timing, crossfades, geometry and the
+logo pop-in without copying the file onto a Wii.
+
+What it is / is NOT:
+  * It reproduces the loader's own hermite interpolation (source/banner/
+    Animator.cpp::HermiteKeyHandler::GetFrame) so playback timing matches the
+    console's (NTSC 60fps; a PAL50 toggle runs it ~20% faster).
+  * It does NOT decode the placeholder TPL textures (the real art is swapped in
+    at runtime from loose PNGs). Each layer draws as a labelled colour box; you
+    can drag a real PNG onto a layer in the page to preview actual art.
+  * It does NOT verify .bnr *correctness* (fonts, on-device text positioning,
+    the 1.3x scissor clip) - those still need hardware. See docs/ROM_ARTWORK.md.
+
+Usage:
+    bnr_preview.py <in.bnr> [-o out.html]      # default: <in>.preview.html
+"""
+import os, sys, json, struct
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bnrtool
+import brlan
+
+
+# ---------------------------------------------------------------------------
+# brlyt section walking (mirrors rom_icon_build.sections)
+# ---------------------------------------------------------------------------
+def sections(raw):
+    _, _, _, hlen, cnt = struct.unpack_from(">IIIHH", raw, 0)
+    out, pos = [], hlen
+    for _ in range(cnt):
+        magic = raw[pos:pos + 4]
+        size = struct.unpack_from(">I", raw, pos + 4)[0]
+        out.append((magic, raw[pos:pos + size]))
+        pos += size
+    return out
+
+
+def _name(d, off=12):
+    return d[off:off + 16].split(b"\x00")[0].decode("ascii", "replace")
+
+
+def read_namelist(sec):
+    """txl1 / fnl1: return the list of names in order."""
+    num, off = struct.unpack_from(">HH", sec, 8)
+    names = []
+    for i in range(num):
+        o = struct.unpack_from(">I", sec, 12 + off + i * 8)[0]
+        end = sec.index(b"\x00", 12 + o)
+        names.append(sec[12 + o:end].decode("ascii", "replace"))
+    return names
+
+
+def read_mat_tex_index(sec, mat_index):
+    """mat1 -> TextureMap.tex_index of the given material (or None)."""
+    num, off = struct.unpack_from(">HH", sec, 8)
+    if mat_index >= num:
+        return None
+    mo = struct.unpack_from(">I", sec, 12 + off + mat_index * 4)[0]
+    if (struct.unpack_from(">I", sec, mo + 60)[0] & 0xF) == 0:
+        return None                                 # text material (no texture)
+    return struct.unpack_from(">H", sec, mo + 0x40)[0]
+
+
+def parse_pane(magic, d, mat1, texs):
+    """Common pane fields + (for pic1) the resolved texture name."""
+    visible = bool(d[8] & 0x01)
+    origin = d[9]
+    alpha = d[10]
+    name = _name(d)
+    tx, ty, tz = struct.unpack_from(">fff", d, 36)
+    sx, sy = struct.unpack_from(">ff", d, 60)
+    w, h = struct.unpack_from(">ff", d, 68)
+    tex = None
+    kind = magic.decode("ascii")
+    if magic == b"pic1":
+        mi = struct.unpack_from(">H", d, 0x5C)[0]
+        ti = read_mat_tex_index(mat1, mi)
+        if ti is not None and ti < len(texs):
+            tex = texs[ti]
+    return {
+        "name": name, "kind": kind, "visible": visible, "origin": origin,
+        "alpha": alpha, "tx": tx, "ty": ty, "tz": tz,
+        "sx": sx, "sy": sy, "w": w, "h": h, "tex": tex,
+    }
+
+
+def parse_brlyt(raw):
+    secs = sections(raw)
+    mat1 = next((d for m, d in secs if m == b"mat1"), None)
+    txl1 = next((d for m, d in secs if m == b"txl1"), None)
+    texs = read_namelist(txl1) if txl1 else []
+    panes = []
+    for magic, d in secs:
+        if magic in (b"pic1", b"txt1"):
+            panes.append(parse_pane(magic, d, mat1, texs))
+    return {"panes": panes, "textures": texs}
+
+
+# ---------------------------------------------------------------------------
+# .bnr -> inner icon files
+# ---------------------------------------------------------------------------
+def extract_member(bnr_path, member_name):
+    data = open(bnr_path, "rb").read()
+    for path, blob in bnrtool.u8_unpack(data):
+        if path.strip("/").split("/")[-1] == member_name:
+            inner = bnrtool.imd5_unwrap(blob)
+            if inner[:4] == b"LZ77":
+                inner = inner[4:]
+            if inner[0] in (0x10, 0x11):
+                inner = bnrtool.lz77_decompress(inner)
+            files = dict(bnrtool.u8_unpack(inner))
+            return {k.strip("/"): v for k, v in files.items()}
+    raise SystemExit("member %s not found in %s" % (member_name, bnr_path))
+
+
+# ---------------------------------------------------------------------------
+# emit HTML
+# ---------------------------------------------------------------------------
+def build_model(bnr_path):
+    files = extract_member(bnr_path, "icon.bin")
+    brlyt = next(v for k, v in files.items() if k.endswith("icon.brlyt"))
+    brlan_raw = next(v for k, v in files.items() if k.endswith("icon.brlan"))
+    layout = parse_brlyt(brlyt)
+    anim = brlan.parse(brlan_raw)
+    # How CreateROMIcon loads each texture (source/banner/OpeningBNR.cpp):
+    #   SetIconPngImage       -> stretch to fill the pane (ignores aspect)
+    #   SetIconPngImageAspect -> letterbox/pillarbox, preserving aspect
+    # Only the logo and console badge are aspect-preserved; everything else fills.
+    ASPECT_TEX = {"Gamelogo.tpl", "Console.tpl"}
+    for p in layout["panes"]:
+        p["fit"] = "aspect" if p.get("tex") in ASPECT_TEX else "fill"
+    return {
+        "source": os.path.basename(bnr_path),
+        "canvas": {"w": 128, "h": 96},
+        "frame_count": anim["frame_count"],
+        "loop": bool(anim["loop"]),
+        "panes": layout["panes"],
+        "textures": layout["textures"],
+        "animators": anim["animators"],
+    }
+
+
+HTML = r"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>bnr icon preview - __SOURCE__</title>
+<style>
+  :root { color-scheme: dark; }
+  /* --thumb: the slider thumb width; markers inset by half of it so they line
+     up with where the thumb actually travels (the track is inset by that much). */
+  :root { --thumb: 14px; --half: 7px; }
+  html, body { height:100%; }
+  /* app shell: fixed header + footer, middle row = scrolling canvas + fixed list,
+     so neither the controls nor the layer list move when the canvas is scaled. */
+  body { margin:0; font:13px/1.45 system-ui,sans-serif; background:#15171c; color:#d8dce3;
+         display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+  header { flex:none; padding:10px 16px; border-bottom:1px solid #2a2e37; }
+  header b { color:#fff; } header .note { color:#8b93a1; font-size:12px; }
+  .mid { flex:1; display:flex; min-height:0; }
+  main { flex:1; overflow:auto; padding:16px; }
+  .stage { background:#0b0c10; padding:14px; border-radius:8px; display:inline-block; }
+  canvas { display:block; image-rendering:pixelated; background:#000;
+           outline:1px solid #2a2e37; }
+  aside { flex:none; width:340px; overflow:auto; padding:16px; background:#12141a;
+          border-left:1px solid #2a2e37; }
+  footer { flex:none; background:#0b0c10; border-top:1px solid #2a2e37; padding:12px 16px; }
+  .controls { display:flex; flex-direction:column; gap:10px; max-width:640px; margin:0 auto; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .row label { color:#8b93a1; }
+  button { background:#2a2e37; color:#e8ebf0; border:0; border-radius:5px;
+           padding:6px 12px; cursor:pointer; font:inherit; }
+  button:hover { background:#353a45; }
+  /* styled range so the thumb width is known (= --thumb) on all browsers */
+  input[type=range] { -webkit-appearance:none; appearance:none; height:6px; margin:0;
+    background:#2a2e37; border-radius:3px; cursor:pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; appearance:none;
+    width:var(--thumb); height:var(--thumb); border-radius:50%; background:#5b9dff; }
+  input[type=range]::-moz-range-thumb { width:var(--thumb); height:var(--thumb);
+    border:0; border-radius:50%; background:#5b9dff; }
+  #scrub { display:block; width:100%; }
+  .scrub { position:relative; }
+  /* markers container inset by half a thumb on each side to match the track */
+  .markers { position:relative; height:16px; margin:2px var(--half) 0; }
+  .marker { position:absolute; transform:translateX(-50%); font-size:10px;
+            color:#7c8494; white-space:nowrap; }
+  .marker::before { content:''; position:absolute; top:-6px; left:50%; width:1px;
+                    height:6px; background:#4a505c; }
+  .readout { font-variant-numeric:tabular-nums; color:#fff; }
+  aside { width:340px; }
+  table { border-collapse:collapse; width:100%; font-size:12px; }
+  th,td { text-align:left; padding:4px 6px; border-bottom:1px solid #23272f; }
+  th { color:#8b93a1; font-weight:600; }
+  .sw { display:inline-block; width:11px; height:11px; border-radius:2px;
+        vertical-align:-1px; margin-right:6px; }
+  .dim { color:#6b7280; }
+  .bar { height:5px; background:#2a2e37; border-radius:3px; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:#5b9dff; }
+  .drop { font-size:11px; color:#8b93a1; }
+  .drop.has { color:#7bd88f; }
+  .imgmark { cursor:pointer; color:#7bd88f; } .imgmark:hover { color:#ff8080; }
+  code { background:#20242c; padding:1px 4px; border-radius:3px; }
+</style></head>
+<body>
+<header>
+  <b>ROM channel-icon preview</b> &mdash; <code>__SOURCE__</code>
+  <div class="note">Timing matches the loader's hermite interpolation. Layers are
+  colour boxes (real art is swapped in on-device) &mdash; drag a PNG onto a row to
+  preview it. This does not verify fonts or on-device text positioning.</div>
+</header>
+<div class="mid">
+  <main>
+    <div class="stage">
+      <canvas id="cv" width="768" height="576"></canvas>
+    </div>
+  </main>
+  <aside>
+    <table><thead><tr><th></th><th>Layer</th><th>texture</th><th>&alpha;</th><th>scale</th></tr></thead>
+    <tbody id="legend"></tbody></table>
+  </aside>
+</div>
+<footer>
+  <div class="controls">
+    <div class="row">
+      <button id="play">&#9208; Pause</button>
+      <button id="restart">&#8635; Restart</button>
+      <span class="readout" id="read"></span>
+    </div>
+    <div class="scrub">
+      <input type="range" id="scrub" min="0" max="0" step="1" value="0">
+      <div class="markers" id="markers"></div>
+    </div>
+    <div class="row">
+      <label>Region</label>
+      <button id="region">NTSC 60fps</button>
+      <label>Zoom</label>
+      <input type="range" id="zoom" min="1" max="16" step="1" value="6"
+             style="flex:0 0 160px">
+      <span class="readout" id="zoomval">6&times;</span>
+      <label><input type="checkbox" id="loopchk" checked> loop</label>
+    </div>
+  </div>
+</footer>
+<script>
+const MODEL = __MODEL__;
+// --- hermite eval: mirrors Animator.cpp HermiteKeyHandler::GetFrame ----------
+function hermite(keys, f) {
+  // keys: [[frame,value,slope],...] sorted by frame
+  let next = keys.findIndex(k => k[0] >= f);
+  if (next === -1) next = keys.length - 1;
+  let prev = next;
+  if (f < keys[prev][0] && prev > 0) prev--;
+  const p = keys[prev], n = keys[next];
+  const nf = n[0] - p[0];
+  if (Math.abs(nf) < 0.01) return p[1];
+  let fn = f < p[0] ? p[0] : (f > n[0] ? n[0] : f);
+  const t = (fn - p[0]) / nf, t2 = t*t, t3 = t2*t;
+  return p[2]*nf*(t + t3 - 2*t2) + n[2]*nf*(t3 - t2)
+       + p[1]*(1 + 2*t3 - 3*t2) + n[1]*(-2*t3 + 3*t2);
+}
+// index animators by pane name -> {target:int -> keys}
+const TRACKS = {};  // name -> { alpha:keys, sx:keys, sy:keys, tx:keys, ty:keys }
+for (const a of MODEL.animators) {
+  const t = TRACKS[a.name] = TRACKS[a.name] || {};
+  for (const tag of a.tags) for (const c of tag.channels) {
+    if (c.dtype !== 2) continue;  // hermite only
+    const keys = c.keys;
+    if (tag.type === 'RLVC' && c.target === 0x10) t.alpha = keys;
+    else if (tag.type === 'RLPA') {
+      if (c.target === 0) t.tx = keys; else if (c.target === 1) t.ty = keys;
+      else if (c.target === 6) t.sx = keys; else if (c.target === 7) t.sy = keys;
+    }
+  }
+}
+// per-layer colour + optional user image
+const PALETTE = ['#444','#e0607e','#5bb26b','#d8a84b','#6aa6e8','#b57be0','#4bc4c4'];
+const COLORS = {}, IMAGES = {};
+MODEL.panes.forEach((p,i)=> COLORS[p.name] = PALETTE[i % PALETTE.length]);
+
+// persist dragged-in art as data URLs in localStorage, scoped to this .bnr, so
+// it reloads automatically. (A file *path* can't be stored and re-read by the
+// browser without re-picking the file, so we keep the pixels.)
+const LS_KEY = 'bnrPreview:' + MODEL.source;          // dragged-in art (data URLs)
+const LS_HIDDEN = 'bnrPreview:hidden:' + MODEL.source; // hidden-layer flags
+function loadStore() { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; }
+                       catch (e) { return {}; } }
+function saveStore(s) { try { localStorage.setItem(LS_KEY, JSON.stringify(s)); }
+                        catch (e) { alert('Could not save image (storage full?): ' + e); } }
+function loadHidden() { try { return JSON.parse(localStorage.getItem(LS_HIDDEN)) || {}; }
+                        catch (e) { return {}; } }
+function saveHidden() { try { localStorage.setItem(LS_HIDDEN, JSON.stringify(HIDDEN)); }
+                        catch (e) {} }
+const HIDDEN = loadHidden();
+function setImage(name, dataURL, markEl) {
+  const img = new Image();
+  img.onload = () => { if (typeof render === 'function') render(); };
+  img.src = dataURL;
+  IMAGES[name] = img;
+  if (markEl && !markEl.querySelector('.imgmark'))
+    markEl.insertAdjacentHTML('beforeend',
+      ' <span class="dim imgmark">(img &times;)</span>');
+}
+function clearImage(name, markEl) {
+  delete IMAGES[name];
+  const s = loadStore(); delete s[name]; saveStore(s);
+  const m = markEl && markEl.querySelector('.imgmark'); if (m) m.remove();
+  render();
+}
+
+function evalPane(p, f) {
+  const t = TRACKS[p.name] || {};
+  const a  = t.alpha ? hermite(t.alpha, f) : p.alpha;
+  const sx = t.sx ? hermite(t.sx, f) : p.sx;
+  const sy = t.sy ? hermite(t.sy, f) : p.sy;
+  const tx = t.tx ? hermite(t.tx, f) : p.tx;
+  const ty = t.ty ? hermite(t.ty, f) : p.ty;
+  return { alpha: Math.max(0, Math.min(255, a)), sx, sy, tx, ty };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const CW = MODEL.canvas.w, CH = MODEL.canvas.h;
+let ZOOM = 6;
+function resize() { cv.width = CW*ZOOM; cv.height = CH*ZOOM;
+  ctx.imageSmoothingEnabled = false; }
+resize();
+
+function checker() {
+  const s = 8*ZOOM/6;
+  for (let y=0;y<cv.height;y+=s) for (let x=0;x<cv.width;x+=s)
+    { ctx.fillStyle = ((x/s+y/s)&1)?'#1a1c22':'#23262e';
+      ctx.fillRect(x,y,s,s); }
+}
+
+function draw(f) {
+  checker();
+  for (const p of MODEL.panes) {
+    if (HIDDEN[p.name]) continue;
+    const s = evalPane(p, f);
+    const a = s.alpha/255;
+    if (a <= 0.003) continue;
+    // origin = centre; +y is up. pane centre in canvas px:
+    const cx = (CW/2 + s.tx) * ZOOM;
+    const cy = (CH/2 - s.ty) * ZOOM;
+    const w = p.w * s.sx * ZOOM, h = p.h * s.sy * ZOOM;
+    ctx.globalAlpha = a;
+    const img = IMAGES[p.name];
+    if (img && img.complete && img.naturalWidth) {
+      if (p.fit === 'aspect') {
+        // letterbox/pillarbox, preserving aspect -- SetIconPngImageAspect
+        const ar = img.naturalWidth/img.naturalHeight, pr = w/h;
+        let dw = w, dh = h;
+        if (ar > pr) dh = w/ar; else dw = h*ar;
+        ctx.drawImage(img, cx-dw/2, cy-dh/2, dw, dh);
+      } else {
+        // stretch to fill the pane box -- SetIconPngImage
+        ctx.drawImage(img, cx-w/2, cy-h/2, w, h);
+      }
+    } else {
+      ctx.fillStyle = COLORS[p.name];
+      ctx.fillRect(cx-w/2, cy-h/2, w, h);
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.strokeStyle = 'rgba(255,255,255,.35)';
+      ctx.lineWidth = 1; ctx.strokeRect(cx-w/2, cy-h/2, w, h);
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.font = (p.kind==='txt1'?'italic ':'') + Math.max(9,ZOOM*1.6)+'px system-ui';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(p.name, cx, cy);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// --- legend ----------------------------------------------------------------
+const legend = document.getElementById('legend');
+const STORE = loadStore();
+const barEls = {};
+for (const p of MODEL.panes) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><input type="checkbox" class="vis" checked title="show layer"></td>`
+    + `<td><span class="sw" style="background:${COLORS[p.name]}"></span>${p.name}`
+    + ` <span class="dim">${p.kind}</span></td>`
+    + `<td class="dim">${p.tex||'&mdash;'}</td>`
+    + `<td><div class="bar"><i></i></div></td>`
+    + `<td class="scaleval dim">1.00</td>`;
+  const visEl = tr.querySelector('.vis');
+  visEl.checked = !HIDDEN[p.name];                 // restore stored state
+  tr.style.opacity = visEl.checked ? '' : '.45';
+  visEl.onchange = e => {
+    HIDDEN[p.name] = !e.target.checked; saveHidden();
+    tr.style.opacity = e.target.checked ? '' : '.45'; render(); };
+  // drag/drop image
+  tr.title = 'drag a PNG here to preview real art';
+  tr.ondragover = e => { e.preventDefault(); tr.style.outline='1px solid #5b9dff'; };
+  tr.ondragleave = () => tr.style.outline='';
+  const nameCell = tr.querySelectorAll('td')[1];
+  tr.ondrop = e => { e.preventDefault(); tr.style.outline='';
+    const file = e.dataTransfer.files[0]; if (!file) return;
+    const fr = new FileReader();
+    fr.onload = () => { const url = fr.result;
+      setImage(p.name, url, nameCell);
+      const s = loadStore(); s[p.name] = url; saveStore(s); render(); };
+    fr.readAsDataURL(file);
+  };
+  nameCell.addEventListener('click', e => {
+    if (e.target.classList.contains('imgmark')) clearImage(p.name, nameCell); });
+  legend.appendChild(tr);
+  barEls[p.name] = { bar: tr.querySelector('.bar > i'), scale: tr.querySelector('.scaleval') };
+  if (STORE[p.name]) setImage(p.name, STORE[p.name], nameCell);   // restore on load
+}
+function updateLegend(f) {
+  for (const p of MODEL.panes) {
+    const s = evalPane(p, f);
+    barEls[p.name].bar.style.width = (s.alpha/255*100).toFixed(0)+'%';
+    barEls[p.name].scale.textContent = s.sx.toFixed(2);
+  }
+}
+
+// --- timeline markers from keyframe times ----------------------------------
+const markers = document.getElementById('markers');
+const times = new Set();
+for (const a of MODEL.animators) for (const tag of a.tags) for (const c of tag.channels)
+  for (const k of c.keys) times.add(Math.round(k[0]));
+// the markers box is already inset by half a thumb on each side (CSS), so a
+// marker at fraction pct of the *track* sits at pct across that box.
+[...times].sort((a,b)=>a-b).forEach(fr => {
+  const m = document.createElement('div'); m.className='marker';
+  m.style.left = (fr/MODEL.frame_count*100)+'%';
+  m.textContent = fr; markers.appendChild(m);
+});
+
+// --- transport -------------------------------------------------------------
+const scrub = document.getElementById('scrub');
+scrub.max = MODEL.frame_count;
+const read = document.getElementById('read');
+let FPS = 60, playing = true, frame = 0, last = performance.now();
+
+function fmt(f) {
+  const sec = f/FPS;
+  return `frame ${Math.floor(f)} / ${MODEL.frame_count}  &middot;  ${sec.toFixed(2)}s`
+       + ` / ${(MODEL.frame_count/FPS).toFixed(2)}s`;
+}
+function render() {
+  draw(frame); updateLegend(frame);
+  scrub.value = Math.floor(frame);
+  read.innerHTML = fmt(frame);
+}
+function tick(now) {
+  if (playing) {
+    frame += (now - last)/1000 * FPS;
+    if (frame >= MODEL.frame_count) {
+      if (document.getElementById('loopchk').checked) frame %= MODEL.frame_count;
+      else { frame = MODEL.frame_count; playing = false; playBtn.innerHTML='&#9654; Play'; }
+    }
+    render();
+  }
+  last = now; requestAnimationFrame(tick);
+}
+const playBtn = document.getElementById('play');
+playBtn.onclick = () => { playing = !playing;
+  playBtn.innerHTML = playing ? '&#9208; Pause' : '&#9654; Play';
+  if (playing && frame >= MODEL.frame_count) frame = 0; };
+document.getElementById('restart').onclick = () => { frame = 0; render(); };
+scrub.oninput = () => { frame = +scrub.value; playing=false;
+  playBtn.innerHTML='&#9654; Play'; render(); };
+document.getElementById('region').onclick = (e) => {
+  FPS = FPS === 60 ? 50 : 60;
+  e.target.textContent = FPS === 60 ? 'NTSC 60fps' : 'PAL 50fps'; render(); };
+const zoomEl = document.getElementById('zoom'), zoomVal = document.getElementById('zoomval');
+zoomEl.oninput = () => { ZOOM = +zoomEl.value; zoomVal.innerHTML = ZOOM+'&times;';
+  resize(); render(); };
+
+render();
+requestAnimationFrame(tick);
+</script>
+</body></html>
+"""
+
+
+def main():
+    args = [a for a in sys.argv[1:]]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__); sys.exit(0 if args else 1)
+    bnr_path = args[0]
+    out = None
+    if "-o" in args:
+        out = args[args.index("-o") + 1]
+    if out is None:
+        out = os.path.splitext(bnr_path)[0] + ".preview.html"
+
+    model = build_model(bnr_path)
+    html = (HTML
+            .replace("__MODEL__", json.dumps(model))
+            .replace("__SOURCE__", model["source"]))
+    open(out, "w").write(html)
+    print("wrote %s" % out)
+    print("  frame_count=%d  panes=%d  animators=%d"
+          % (model["frame_count"], len(model["panes"]), len(model["animators"])))
+    print("  open it: open %s" % out)
+
+
+if __name__ == "__main__":
+    main()
