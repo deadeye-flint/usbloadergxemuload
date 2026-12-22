@@ -73,10 +73,9 @@ TEXT_GEO = {
     "T_Console":  ((0, -22, 0), (1.0, 1.0), (120, 24)),
 }
 # Game names run long (e.g. "Metroid Fusion (D, F, E)") and the Textbox has no
-# auto-wrap, so a long name's ends clip against the 128px tile scissor -- but the
-# centred middle stays legible. Keep the font big enough to actually read on the
-# tile (12px vanished); the detail-banner title pane uses 27px for reference.
-TEXT_FONTSIZE = {"T_Gamelogo": 20.0, "T_Console": 18.0}
+# auto-wrap, so only a few glyphs fit across the 128px tile. A smaller font fits
+# more of the name; 14px is a readable compromise on the tile.
+TEXT_FONTSIZE = {"T_Gamelogo": 14.0, "T_Console": 18.0}
 FONTS = ["wbf1.brfna"]                          # Wii system font (bound by Layout::Load)
 
 
@@ -167,7 +166,6 @@ def make_txt(template, name, geo, mat_index, font_index, font_size):
     string is left as-is -- the runtime always SetText()s a shown text pane."""
     p = bytearray(template)
     p[8] |= 0x01                                   # visible (code hides the unused twin)
-    p[9] = 4                                        # pane origin = centre/centre
     p[10] = 0xFF                                    # base alpha (brlan drives it)
     p[12:28] = name.encode("ascii")[:16].ljust(16, b"\x00")
     (tx, ty, tz), (sx, sy), (w, h) = geo
@@ -177,11 +175,11 @@ def make_txt(template, name, geo, mat_index, font_index, font_size):
     base = 0x4C
     struct.pack_into(">H", p, base + 4, mat_index)
     struct.pack_into(">H", p, base + 6, font_index)
-    # text_alignment = centre/centre: the banner template ships left-aligned
-    # top-left-origin text (good for "Coded by:" rows), which here drew the game
-    # name from the tile centre off the right edge, so only its first glyphs
-    # survived the 128px tile scissor. Centre both so the name is centred.
-    p[base + 8] = 4
+    # NOTE: pane origin (p[9]) and text_alignment (p[base+8]) are left at the
+    # banner template's values (top-left origin, left align). Overriding them to
+    # centre/centre made the fallback vanish on hardware -- origin=0/align=3 is
+    # the only config confirmed to actually render. Keep it; tune position via
+    # the pane translate + font size in GEO/TEXT_* instead.
     struct.pack_into(">f", p, base + 24, float(font_size))
     return bytes(p)
 

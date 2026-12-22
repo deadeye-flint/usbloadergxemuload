@@ -249,15 +249,18 @@ cover views (§1) and the icon screenshot layer; the detail banner ignores it.
 
 ## 9. Gotchas & open items
 
-- **Fallback text panes must be re-centred.** The `txt1` templates cloned from
-  the banner (`"Coded by:"` rows) ship **top-left origin + left alignment**. On
-  the icon that drew the game name from the tile centre off the right edge, so
-  the 128px tile scissor left only its first glyphs (e.g. `"Metroid Fusion…"` →
-  `"oid"`). `make_txt` now forces centre/centre origin + alignment (matching the
-  working `T_name` banner pane). The Textbox has **no auto-wrap**, so a long
-  name's ends clip against the 128px tile scissor while its centred middle stays
-  legible; the font is kept readable (20px — 12px was too small to see).
-  Fixed 2026-12-22.
+- **Fallback text: leave the pane at origin=0 / align=3.** The `txt1` templates
+  cloned from the banner (`"Coded by:"` rows) ship **top-left origin + left
+  alignment**, and the game name draws clipped (`"Metroid Fusion…"` → `"oid"`)
+  because the Textbox has **no auto-wrap** and only a few glyphs fit the 128px
+  tile. Overriding origin/alignment to centre/centre (even though that matches
+  the working `T_name` banner pane and all the geometry maths says it should be
+  centred and in-tile) made the fallback **vanish entirely on hardware** — an
+  unresolved `Textbox::Draw` positioning subtlety. So `make_txt` leaves
+  origin/align at the template defaults (the only config confirmed to render)
+  and just shrinks the font (14px) to fit more of the name. Tune position via
+  the pane **translate** in `TEXT_GEO`, not origin/alignment. **Open:** proper
+  centring / where exactly the name lands needs on-device calibration.
 - **pic1 UV coords must be an explicit 0..1 quad.** The template pic1 pane
   cloned by `rom_icon_build.py` shipped bogus bottom-corner UVs (`V=6.0`), which
   sampled each texture 0..6 vertically: the whole image squashed into the top
