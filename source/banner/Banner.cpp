@@ -50,6 +50,9 @@ Banner::~Banner()
 		free(icon_bin);
 	if(sound_bin)
 		free(sound_bin);
+
+	for(u32 i = 0; i < text_list.size(); i++)
+		delete [] text_list[i];
 }
 
 bool Banner::LoadBanner(const u8 *opening_bnr, u32 len)
@@ -172,4 +175,10 @@ void Banner::swap(Banner &ban)
 	ban.sound_bin_size = tmp_sound_bin_size;
 	ban.layout_banner = tmp_layout_banner;
 	ban.layout_icon = tmp_layout_icon;
+
+	// The text strings are referenced (by raw pointer) from the panes inside the
+	// layouts, so they must move together with the layouts above. Otherwise the
+	// swapped-in Textboxes point at buffers still owned by `ban`, which is then
+	// freed by the caller -> dangling text (fallback game-name/console labels).
+	text_list.swap(ban.text_list);
 }

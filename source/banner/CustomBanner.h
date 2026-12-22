@@ -46,7 +46,7 @@ public:
 private:
 	u8 *LoadTextureFromPng(const u8 * img, u32 imgSize, int *width, int *height);
 	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height);
-	std::vector<u16 *> text_list;
+	// text_list now lives in Banner so it swaps with the layouts (see Banner::swap).
 };
 
 #endif /*CUSTOM_BANNER_H_*/

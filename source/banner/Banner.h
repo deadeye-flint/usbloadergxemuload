@@ -25,6 +25,7 @@ distribution.
 #ifndef _BANNER_H_
 #define _BANNER_H_
 
+#include <vector>
 #include "Layout.h"
 
 class Banner
@@ -50,6 +51,11 @@ protected:
 	u8 *banner_bin, *icon_bin, *sound_bin;
 	u32 banner_bin_size, icon_bin_size, sound_bin_size;
 	Layout *layout_banner, *layout_icon;
+	// Owns the u16 strings handed to Textbox::SetText (the panes hold raw
+	// pointers). Must live here (not in CustomBanner) and be swapped with the
+	// layouts: BannerAsync::swap() moves the layouts into the in-use Banner, so
+	// the backing text has to travel with them or the Textboxes dangle.
+	std::vector<u16 *> text_list;
 };
 
 #endif

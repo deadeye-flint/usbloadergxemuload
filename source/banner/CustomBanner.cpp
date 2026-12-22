@@ -27,8 +27,7 @@ CustomBanner::CustomBanner()
 
 CustomBanner::~CustomBanner()
 {
-	for(u32 i = 0; i < text_list.size(); i++)
-		delete [] text_list[i];
+	// text_list is owned and freed by ~Banner now (so it can swap with layouts).
 }
 
 void CustomBanner::SetBannerTexture(const char *tex_name, const u8 *data, float width, float height, u8 fmt)
