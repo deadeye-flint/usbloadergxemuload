@@ -89,13 +89,14 @@ GEO = {
 # wider box so the text fits.
 TEXT_PANES = ["T_Gamelogo", "T_Console"]       # twins of P_Gamelogo / P_Console
 TEXT_TWIN  = {"T_Gamelogo": "P_Gamelogo", "T_Console": "P_Console"}
-# T_Gamelogo now sits centred (matching the centred logo); T_Console sits near
-# the bottom-right badge. With top-left origin (see make_txt note) the box left
-# edge is the text start, so these are positioned by translate, not centring.
-# Exact landing of the corner console label is an on-device calibration item.
+# make_txt gives both panes centre/centre origin + alignment (see note there), so
+# the TRANSLATE is the centre point of the text. T_Gamelogo centres on the tile
+# (matching the centred logo it replaces); T_Console sits at the bottom, centred
+# (where the console badge would be). (Earlier the text appeared bottom-right
+# because the cloned template was top-left origin + left aligned.)
 TEXT_GEO = {
-    "T_Gamelogo": ((0, 0, 0), (1.0, 1.0), (118, 40)),
-    "T_Console":  ((20, -27, 0), (1.0, 1.0), (84, 22)),
+    "T_Gamelogo": ((0, 0, 0),   (1.0, 1.0), (118, 40)),   # tile centre
+    "T_Console":  ((0, -32, 0), (1.0, 1.0), (84, 22)),    # bottom, centred
 }
 # Game names run long (e.g. "Metroid Fusion (D, F, E)") and the Textbox has no
 # auto-wrap, so only a few glyphs fit across the 128px tile. A smaller font fits
@@ -191,6 +192,7 @@ def make_txt(template, name, geo, mat_index, font_index, font_size):
     string is left as-is -- the runtime always SetText()s a shown text pane."""
     p = bytearray(template)
     p[8] |= 0x01                                   # visible (code hides the unused twin)
+    p[9] = 4                                         # pane origin = centre/centre
     p[10] = 0xFF                                    # base alpha (brlan drives it)
     p[12:28] = name.encode("ascii")[:16].ljust(16, b"\x00")
     (tx, ty, tz), (sx, sy), (w, h) = geo
@@ -200,11 +202,11 @@ def make_txt(template, name, geo, mat_index, font_index, font_size):
     base = 0x4C
     struct.pack_into(">H", p, base + 4, mat_index)
     struct.pack_into(">H", p, base + 6, font_index)
-    # NOTE: pane origin (p[9]) and text_alignment (p[base+8]) are left at the
-    # banner template's values (top-left origin, left align). Overriding them to
-    # centre/centre made the fallback vanish on hardware -- origin=0/align=3 is
-    # the only config confirmed to actually render. Keep it; tune position via
-    # the pane translate + font size in GEO/TEXT_* instead.
+    # Centre the text: pane origin (p[9]=4) + text_alignment (p[base+8]=4) =
+    # centre/centre, so TEXT_GEO's translate is the text's centre point. (An
+    # earlier attempt at this looked like it "vanished", but that was the dangling
+    # text_list bug -- see Banner::swap; with that fixed, centre/centre renders.)
+    p[base + 8] = 4
     struct.pack_into(">f", p, base + 24, float(font_size))
     return bytes(p)
 
