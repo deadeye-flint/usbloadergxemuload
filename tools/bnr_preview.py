@@ -11,10 +11,14 @@ What it is / is NOT:
     Animator.cpp::HermiteKeyHandler::GetFrame) so playback timing matches the
     console's (NTSC 60fps; a PAL50 toggle runs it ~20% faster).
   * It does NOT decode the placeholder TPL textures (the real art is swapped in
-    at runtime from loose PNGs). Each layer draws as a labelled colour box; you
-    can drag a real PNG onto a layer in the page to preview actual art.
-  * It does NOT verify .bnr *correctness* (fonts, on-device text positioning,
-    the per-tile scissor clip) - those still need hardware. See docs/ROM_ARTWORK.md.
+    at runtime from loose PNGs). Each image layer draws as a labelled colour box;
+    you can drag a real PNG onto a layer in the page to preview actual art.
+  * Text layers (the fallback game-name / console-name panes) ARE rendered: an
+    editable sample string drawn with the console's origin/alignment/font size
+    (Textbox::Draw's positioning), so you can eyeball centring and clipping. The
+    width is approximate (browser font != Wii system font).
+  * It does NOT verify .bnr *correctness* (exact font metrics, the per-tile
+    scissor clip) - those still need hardware. See docs/ROM_ARTWORK.md.
 
 Usage:
     bnr_preview.py <in.bnr> [-o out.html]      # default: <in>.preview.html
@@ -77,16 +81,23 @@ def parse_pane(magic, d, mat1, texs):
     w, h = struct.unpack_from(">ff", d, 68)
     tex = None
     kind = magic.decode("ascii")
-    if magic == b"pic1":
-        mi = struct.unpack_from(">H", d, 0x5C)[0]
-        ti = read_mat_tex_index(mat1, mi)
-        if ti is not None and ti < len(texs):
-            tex = texs[ti]
-    return {
+    out = {
         "name": name, "kind": kind, "visible": visible, "origin": origin,
         "alpha": alpha, "tx": tx, "ty": ty, "tz": tz,
         "sx": sx, "sy": sy, "w": w, "h": h, "tex": tex,
     }
+    if magic == b"pic1":
+        mi = struct.unpack_from(">H", d, 0x5C)[0]
+        ti = read_mat_tex_index(mat1, mi)
+        if ti is not None and ti < len(texs):
+            out["tex"] = texs[ti]
+    elif magic == b"txt1":
+        # txt1 extra starts at the common-header end (0x4C): text_alignment u8 @+8,
+        # font_size f32 @+24 (see rom_icon_build.make_txt / Textbox::Header).
+        base = 0x4C
+        out["text_align"] = d[base + 8]
+        out["font_size"] = struct.unpack_from(">f", d, base + 24)[0]
+    return out
 
 
 def parse_brlyt(raw):
@@ -132,8 +143,15 @@ def build_model(bnr_path):
     #   SetIconPngImageAspect -> letterbox/pillarbox, preserving aspect
     # Only the logo and console badge are aspect-preserved; everything else fills.
     ASPECT_TEX = {"Gamelogo.tpl", "Console.tpl"}
+    # Default sample strings for the fallback text panes (the real text is set at
+    # runtime via SetIconText -> GameTitles.GetTitle / console name). A long game
+    # name is the default so clipping against the 128px tile is visible; editable
+    # in the page.
+    SAMPLE = {"T_Gamelogo": "Metroid Fusion (D, F, E)", "T_Console": "SNES"}
     for p in layout["panes"]:
         p["fit"] = "aspect" if p.get("tex") in ASPECT_TEX else "fill"
+        if p["kind"] == "txt1":
+            p["sample"] = SAMPLE.get(p["name"], p["name"])
     return {
         "source": os.path.basename(bnr_path),
         "canvas": {"w": 128, "h": 96},
@@ -203,13 +221,17 @@ HTML = r"""<!DOCTYPE html>
   .drop.has { color:#7bd88f; }
   .imgmark { cursor:pointer; color:#7bd88f; } .imgmark:hover { color:#ff8080; }
   code { background:#20242c; padding:1px 4px; border-radius:3px; }
+  input.txt { width:150px; background:#20242c; color:#e8ebf0; border:1px solid #2a2e37;
+              border-radius:3px; padding:2px 4px; font:inherit; }
 </style></head>
 <body>
 <header>
   <b>ROM channel-icon preview</b> &mdash; <code>__SOURCE__</code>
-  <div class="note">Timing matches the loader's hermite interpolation. Layers are
-  colour boxes (real art is swapped in on-device) &mdash; drag a PNG onto a row to
-  preview it. This does not verify fonts or on-device text positioning.</div>
+  <div class="note">Timing matches the loader's hermite interpolation. Image layers
+  are colour boxes (real art is swapped in on-device) &mdash; drag a PNG onto a row
+  to preview it. Text layers render the (editable) sample string with the console's
+  origin/alignment/size; the width &amp; clipping are approximate (browser font &ne;
+  Wii system font).</div>
 </header>
 <div class="mid">
   <main>
@@ -285,6 +307,7 @@ MODEL.panes.forEach((p,i)=> COLORS[p.name] = PALETTE[i % PALETTE.length]);
 // browser without re-picking the file, so we keep the pixels.)
 const LS_KEY = 'bnrPreview:' + MODEL.source;          // dragged-in art (data URLs)
 const LS_HIDDEN = 'bnrPreview:hidden:' + MODEL.source; // hidden-layer flags
+const LS_TEXT = 'bnrPreview:text:' + MODEL.source;     // edited sample strings
 function loadStore() { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; }
                        catch (e) { return {}; } }
 function saveStore(s) { try { localStorage.setItem(LS_KEY, JSON.stringify(s)); }
@@ -294,6 +317,15 @@ function loadHidden() { try { return JSON.parse(localStorage.getItem(LS_HIDDEN))
 function saveHidden() { try { localStorage.setItem(LS_HIDDEN, JSON.stringify(HIDDEN)); }
                         catch (e) {} }
 const HIDDEN = loadHidden();
+// sample text per txt1 pane: stored edits override the build-time defaults.
+function loadText() { try { return JSON.parse(localStorage.getItem(LS_TEXT)) || {}; }
+                      catch (e) { return {}; } }
+function saveText() { try { localStorage.setItem(LS_TEXT, JSON.stringify(SAMPLE_TEXT)); }
+                      catch (e) {} }
+const SAMPLE_TEXT = {};
+{ const stored = loadText();
+  for (const p of MODEL.panes) if (p.kind === 'txt1')
+    SAMPLE_TEXT[p.name] = (p.name in stored) ? stored[p.name] : p.sample; }
 function setImage(name, dataURL, markEl) {
   const img = new Image();
   img.onload = () => { if (typeof render === 'function') render(); };
@@ -334,6 +366,38 @@ function checker() {
       ctx.fillRect(x,y,s,s); }
 }
 
+// Render a text pane the way the console does: Textbox::Draw's xPos/yPos formula
+// (source/banner/Textbox.cpp) placed in the pane's local space, whose origin
+// (0,0) is the pane translate point = (cx,cy) here, +y up. Browser font metrics
+// differ from the Wii system font, so the width (hence clipping) is approximate,
+// but origin/alignment/scale and centring match. A faint box shows the pane rect.
+function drawText(p, cx, cy, w, h, a) {
+  const text = SAMPLE_TEXT[p.name] || '';
+  const fs = p.font_size || 14;
+  const align = p.text_align || 0;
+  const originX = p.origin % 3;              // 0 left, 1 centre, 2 right
+  const originY = 2 - Math.floor(p.origin / 3);
+  const alignHor = align % 3;
+  const alignVer = Math.floor(align / 3);
+  // pane box outline (dashed), so the text's placement vs the pane rect is visible
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, a) * 0.5;
+  ctx.strokeStyle = COLORS[p.name]; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.strokeRect(cx - w/2, cy - h/2, w, h);
+  ctx.restore();
+  if (!text) return;
+  ctx.font = (fs * ZOOM) + 'px system-ui';
+  const tw = ctx.measureText(text).width / ZOOM;   // -> layout units (approx)
+  const fh = fs;                                    // single line
+  const xPos = -0.5 * (originX * p.w + alignHor * (-p.w + tw));
+  const yPos = -0.5 * (alignVer * -fh + p.h * (alignVer - (2 - originY))) - fs;
+  const gx = cx + xPos * ZOOM;
+  const gy = cy - (yPos + fs/2) * ZOOM;             // +y up, baseline->middle
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255,255,255,' + a + ')';
+  ctx.fillText(text, gx, gy);
+}
+
 function draw(f) {
   checker();
   for (const p of MODEL.panes) {
@@ -347,7 +411,9 @@ function draw(f) {
     const w = p.w * s.sx * ZOOM, h = p.h * s.sy * ZOOM;
     ctx.globalAlpha = a;
     const img = IMAGES[p.name];
-    if (img && img.complete && img.naturalWidth) {
+    if (p.kind === 'txt1') {
+      drawText(p, cx, cy, w, h, a);
+    } else if (img && img.complete && img.naturalWidth) {
       if (p.fit === 'aspect') {
         // letterbox/pillarbox, preserving aspect -- SetIconPngImageAspect
         const ar = img.naturalWidth/img.naturalHeight, pr = w/h;
@@ -365,7 +431,7 @@ function draw(f) {
       ctx.strokeStyle = 'rgba(255,255,255,.35)';
       ctx.lineWidth = 1; ctx.strokeRect(cx-w/2, cy-h/2, w, h);
       ctx.fillStyle = 'rgba(255,255,255,.9)';
-      ctx.font = (p.kind==='txt1'?'italic ':'') + Math.max(9,ZOOM*1.6)+'px system-ui';
+      ctx.font = Math.max(9,ZOOM*1.6)+'px system-ui';
       ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText(p.name, cx, cy);
     }
@@ -377,14 +443,26 @@ function draw(f) {
 const legend = document.getElementById('legend');
 const STORE = loadStore();
 const barEls = {};
+const escapeHtml = s => s.replace(/[&<>"]/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 for (const p of MODEL.panes) {
   const tr = document.createElement('tr');
+  // 3rd column: texture name for images, or an editable sample string for text
+  // panes (annotated with the on-device font size + alignment).
+  const col3 = p.kind === 'txt1'
+    ? `<td><input class="txt" value="${escapeHtml(SAMPLE_TEXT[p.name])}"`
+      + ` title="sample text — ${p.font_size.toFixed(0)}px, origin ${p.origin}, align ${p.text_align}">`
+      + ` <span class="dim">${p.font_size.toFixed(0)}px</span></td>`
+    : `<td class="dim">${p.tex||'&mdash;'}</td>`;
   tr.innerHTML = `<td><input type="checkbox" class="vis" checked title="show layer"></td>`
     + `<td><span class="sw" style="background:${COLORS[p.name]}"></span>${p.name}`
     + ` <span class="dim">${p.kind}</span></td>`
-    + `<td class="dim">${p.tex||'&mdash;'}</td>`
+    + col3
     + `<td><div class="bar"><i></i></div></td>`
     + `<td class="scaleval dim">1.00</td>`;
+  const txtEl = tr.querySelector('.txt');
+  if (txtEl) txtEl.oninput = e => {
+    SAMPLE_TEXT[p.name] = e.target.value; saveText(); render(); };
   const visEl = tr.querySelector('.vis');
   visEl.checked = !HIDDEN[p.name];                 // restore stored state
   tr.style.opacity = visEl.checked ? '' : '.45';
