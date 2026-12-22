@@ -22,8 +22,14 @@ misrepresented as being the original software.
 3. This notice may not be removed or altered from any source
 distribution.
 */
+#include <cstring>
 #include "Textbox.h"
 #include "Layout.h"
+#include "gecko.h"
+
+//! ROM channel-icon fallback-text diagnostics. Logs (rate-limited) why the
+//! T_Gamelogo / T_Console text panes do or don't draw. Remove before release.
+#define ICON_TEXT_DEBUG
 
 void Textbox::Load(Pane::Header *file)
 {
@@ -159,15 +165,33 @@ void Textbox::SetupGX(const BannerResources& resources) const
 
 void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const float ws_scale, Mtx &modelview) const
 {
+#ifdef ICON_TEXT_DEBUG
+	static int dbgCount = 0;
+	const bool dbg = (dbgCount < 60) && (strncmp(getName(), "T_", 2) == 0);
+	#define ICON_DBG(...) do { if(dbg) { ++dbgCount; gprintf(__VA_ARGS__); } } while(0)
+#else
+	#define ICON_DBG(...) do {} while(0)
+#endif
+
 	if(!text)
+	{
+		ICON_DBG("Textbox[%s]: no text (early return)\n", getName());
 		return;
+	}
 
 	if(header->font_index >= resources.fonts.size())
+	{
+		ICON_DBG("Textbox[%s]: font_index %u >= fonts %u (early return)\n",
+			getName(), header->font_index, (unsigned)resources.fonts.size());
 		return;
+	}
 
 	WiiFont *font = resources.fonts[header->font_index];
 	if(!font->IsLoaded())
+	{
+		ICON_DBG("Textbox[%s]: font %u NOT loaded (early return)\n", getName(), header->font_index);
 		return;
+	}
 
 	// Ugly...but doing it by going through all panes is more ugly
 	// TODO: move it to somewhere else
@@ -175,7 +199,16 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 		((Textbox *) this)->SetTextWidth(font);
 
 	if(lineWidths.empty())
+	{
+		ICON_DBG("Textbox[%s]: empty lineWidths (early return)\n", getName());
 		return;
+	}
+
+	ICON_DBG("Textbox[%s]: DRAW parent_alpha=%u colA=%u fs=%.1f fw=%.1f fh=%.1f "
+		"org=%u/%u algn=%u/%u w=%.1f h=%.1f vis=%d\n",
+		getName(), parent_alpha, header->color[0].a, header->font_size, frameWidth, frameHeight,
+		GetOriginX(), GetOriginY(), GetAlignHor(), GetAlignVer(), GetWidth(), GetHeight(),
+		(int)GetVisible());
 
 	SetupGX(resources);
 

@@ -18,6 +18,7 @@
 #include "CustomBanner.h"
 #include "ImageOperations/TextureConverter.h"
 #include "utils/StringTools.h"
+#include "gecko.h"
 
 
 CustomBanner::CustomBanner()
@@ -68,6 +69,7 @@ void CustomBanner::SetIconText(const char *text_name, const char *text)
 		return;
 
 	Textbox *tbox = dynamic_cast<Textbox *>(layout_icon->FindPane(text_name));
+	gprintf("SetIconText[%s]: text='%s' tbox=%p\n", text_name, text, tbox);
 	if(tbox)
 	{
 		const wchar_t *wText = wfmt("%s", text);
