@@ -211,22 +211,37 @@ def make_txt(template, name, geo, mat_index, font_index, font_size):
 
 def extract_text_templates(banner_raw):
     """Pull a known-good txt1 pane and a text material (texmap=0) out of the
-    banner member, to clone into the icon layout."""
+    banner member, to clone into the icon layout.
+
+    CRITICAL material choice: the text TEV (Textbox::SetupGX) lerps color_regs[0]
+    -> color_regs[1] by glyph coverage, and the system font makes the whole text
+    box opaque. The banner has two texmap=0 materials:
+        T_name  color_regs[0].rgb = (255,255,255)  -> box resolves to solid white
+                (an unreadable white smear; this was why the fallback "vanished")
+        T_color color_regs[0].rgb = (0,0,0)        -> black box, white glyphs = readable
+    So we MUST pick the one whose color_regs[0].rgb is black (the "background"
+    colour), not simply the first texmap=0 material. Material::Header layout:
+    name[0x14], color_regs[3] (GXColorS10, 8B each) @0x14, color_constants[4]
+    @0x2C, flags u32 @0x3C.
+    """
     _, secs = sections(banner_raw)
-    txt_tpl = next(d for m, d in secs if m == b"txt1")       # first txt1 (T_name)
+    txt_tpl = next(d for m, d in secs if m == b"txt1")       # first txt1 (geometry twin)
     mat1 = find(secs, b"mat1")
     mnum, moff = struct.unpack_from(">HH", mat1, 8)
-    text_mat = None
+    text_mats = []                                           # (is_black_bg, blob)
     for i in range(mnum):
         mo = struct.unpack_from(">I", mat1, 12 + moff + i * 4)[0]
         flags = struct.unpack_from(">I", mat1, mo + 60)[0]
         mend = (struct.unpack_from(">I", mat1, 12 + moff + (i + 1) * 4)[0]
                 if i + 1 < mnum else len(mat1))
-        if (flags & 0xF) == 0:                               # texture_map == 0 -> text material
-            text_mat = mat1[mo:mend]
-            break
-    if text_mat is None:
+        if (flags & 0xF) != 0:                               # texture_map != 0 -> image material
+            continue
+        r, g, b = struct.unpack_from(">hhh", mat1, mo + 0x14)  # color_regs[0].rgb (s16)
+        text_mats.append(((r, g, b) == (0, 0, 0), mat1[mo:mend]))
+    if not text_mats:
         raise RuntimeError("no text material (texmap=0) found in banner member")
+    # Prefer a black-background material (readable glyphs); fall back to the first.
+    text_mat = next((m for black, m in text_mats if black), text_mats[0][1])
     return txt_tpl, text_mat
 
 
