@@ -71,15 +71,16 @@ POP_START     = 0.6
 PANES = ["P_Background", "P_Title", "P_Screenshot", "P_Console", "P_Gamelogo"]
 TEXS  = ["Background.tpl", "Title.tpl", "Screenshot.tpl", "Console.tpl", "Gamelogo.tpl"]
 # geometry: (translate xyz, scale xy, size wh)   +y is UP, origin = centre
-# Console badge sits bottom-right with a 5px border: centre x = 64-16-5 = 43,
-# centre y = -(48-16-5) = -27. Game logo is 90% of the 128x96 window, centred.
+# Console badge sits bottom-right with an 8px border: base x = 64-16-5 = 43,
+# y = -(48-16-5) = -27, then nudged 3px further left+up -> (40, -24).
+# Game logo is 90% of the 128x96 window, centred.
 LOGO_W = 128 * LOGO_WIN_FRAC                   # 115.2
 LOGO_H = 96 * LOGO_WIN_FRAC                    # 86.4
 GEO = {
     "P_Background": ((0, 0, 0), (1.0, 1.0), (128, 96)),
     "P_Title":      ((0, 0, 0), (1.0, 1.0), (128, 96)),
     "P_Screenshot": ((0, 0, 0), (1.0, 1.0), (128, 96)),   # fills window; no zoom/pan
-    "P_Console":    ((43, -27, 0), (1.0, 1.0), (32, 32)),  # bottom-right, 5px border
+    "P_Console":    ((40, -24, 0), (1.0, 1.0), (32, 32)),  # bottom-right, nudged left+up
     "P_Gamelogo":   ((0, 0, 0), (1.0, 1.0), (LOGO_W, LOGO_H)),  # centred; pop via brlan
 }
 
