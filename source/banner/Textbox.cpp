@@ -23,6 +23,8 @@ misrepresented as being the original software.
 distribution.
 */
 #include <cstring>
+#include <map>
+#include <string>
 #include "Textbox.h"
 #include "Layout.h"
 #include "gecko.h"
@@ -166,16 +168,34 @@ void Textbox::SetupGX(const BannerResources& resources) const
 void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const float ws_scale, Mtx &modelview) const
 {
 #ifdef ICON_TEXT_DEBUG
-	static int dbgCount = 0;
-	const bool dbg = (dbgCount < 60) && (strncmp(getName(), "T_", 2) == 0);
-	#define ICON_DBG(...) do { if(dbg) { ++dbgCount; gprintf(__VA_ARGS__); } } while(0)
+	// Track the PEAK own-pane alpha (header->alpha, the animator's direct output)
+	// each "T_*" pane reaches over the whole loop, keyed by pane name. Log only on
+	// a new high-water alpha, so we see IF/WHEN the fallback text's animator ever
+	// drives it opaque, plus parent_alpha (post-ancestor-multiply) and geometry at
+	// that moment -- without flooding the file at 60fps.
+	static std::map<std::string, u8> s_peak;
+	const bool dbgPane = (strncmp(getName(), "T_", 2) == 0);
+	#define ICON_DBG(...) do { if(dbgPane) gprintf(__VA_ARGS__); } while(0)
+	#define ICON_PEAK(reason) do { \
+		if(dbgPane) { \
+			u8 &pk = s_peak[getName()]; \
+			if(GetAlpha() > pk) { \
+				pk = GetAlpha(); \
+				gprintf("Textbox[%s]: PEAK alpha=%u paneA=%u colA=%u %s fw=%.1f " \
+					"org=%u/%u algn=%u/%u w=%.1f h=%.1f pos=%.1f,%.1f vis=%d\n", \
+					getName(), parent_alpha, GetAlpha(), header->color[0].a, reason, frameWidth, \
+					GetOriginX(), GetOriginY(), GetAlignHor(), GetAlignVer(), \
+					GetWidth(), GetHeight(), GetPosX(), GetPosY(), (int)GetVisible()); \
+			} \
+		} } while(0)
 #else
 	#define ICON_DBG(...) do {} while(0)
+	#define ICON_PEAK(reason) do {} while(0)
 #endif
 
 	if(!text)
 	{
-		ICON_DBG("Textbox[%s]: no text (early return)\n", getName());
+		ICON_PEAK("(no-text)");
 		return;
 	}
 
@@ -204,11 +224,7 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 		return;
 	}
 
-	ICON_DBG("Textbox[%s]: DRAW parent_alpha=%u colA=%u fs=%.1f fw=%.1f fh=%.1f "
-		"org=%u/%u algn=%u/%u w=%.1f h=%.1f vis=%d\n",
-		getName(), parent_alpha, header->color[0].a, header->font_size, frameWidth, frameHeight,
-		GetOriginX(), GetOriginY(), GetAlignHor(), GetAlignVer(), GetWidth(), GetHeight(),
-		(int)GetVisible());
+	ICON_PEAK("(drawn)");
 
 	SetupGX(resources);
 
