@@ -9,9 +9,9 @@ looping animation, then self-validates by re-parsing exactly like the loader
 Five layers (pane / texture), z-order back -> front:
     P_Background / Background.tpl   solid, filled black at runtime
     P_Title      / Title.tpl        title screen, fills window      (stage 1)
-    P_Screenshot / Screenshot.tpl   1.3x, pans left                 (stage 2-3)
-    P_Console    / Console.tpl      32x32, bottom half              (stage 4)
-    P_Gamelogo   / Gamelogo.tpl     top half, full width            (stage 4)
+    P_Screenshot / Screenshot.tpl   fills window, no zoom/pan        (stage 2)
+    P_Console    / Console.tpl      32x32, bottom-right badge        (stage 1)
+    P_Gamelogo   / Gamelogo.tpl     90% of window, centred, pop-in   (stage 3-4)
 
 The C++ (OpeningBNR::CreateROMIcon) swaps each texture by name at runtime, so the
 placeholder TPLs here are just valid stand-ins. Geometry/animation live here.
@@ -33,33 +33,50 @@ import brlan
 
 FPS = 60
 # timeline (frames) -------------------------------------------------------
-S1_HOLD   = 5 * FPS          # title fullscreen
-FADE      = FPS // 2         # every crossfade
-PAN       = 3 * FPS          # screenshot pan
-S4_HOLD   = 4 * FPS          # logo + console over black
+# Stage 1: title (full window) + console badge (bottom-right), held then faded
+#          out together as the screenshot crossfades in.
+# Stage 2: screenshot fills the whole window (no zoom/pan), held 7s.
+# Stage 3: 5s into the screenshot, the game logo pops in OVER the screenshot
+#          (fade + scale overshoot to 100% window, settling to the 90% target).
+# Stage 4: after the 7s, the screenshot fades to black; the logo holds over
+#          black, then fades out as the title/console fade back in (loop).
+S1_HOLD    = 4 * FPS         # title + console held full
+FADE       = FPS // 2        # every crossfade (0.5s)
+SHOT_HOLD  = 7 * FPS         # screenshot visible
+LOGO_DELAY = 5 * FPS         # after the screenshot appears, before the logo pops
+POP        = 1 * FPS         # logo pop-in duration
+BLACK_HOLD = 2 * FPS         # logo held over black before looping
 
-T_TITLE_OUT   = S1_HOLD                       # 300
-T_SHOT_IN     = S1_HOLD                        # screenshot fades in as title fades out
-T_SHOT_FULL   = S1_HOLD + FADE                 # 330
-T_PAN_END     = T_SHOT_FULL + PAN              # 510
-T_S4_IN       = T_PAN_END                      # console/logo fade in
-T_S4_FULL     = T_PAN_END + FADE               # 540
-T_S4_END      = T_S4_FULL + S4_HOLD            # 780
-T_LOOP        = T_S4_END + FADE                 # 810
+T_TITLE_OUT = S1_HOLD                      # 240  title + console begin fade
+T_SHOT_FULL = S1_HOLD + FADE               # 270  screenshot full (crossfade done)
+T_LOGO_IN   = T_SHOT_FULL + LOGO_DELAY     # 570  logo starts popping in
+T_LOGO_POP  = T_LOGO_IN + POP // 2         # 600  scale overshoot peak (100% window)
+T_LOGO_SET  = T_LOGO_IN + POP              # 630  logo settled at 90% target
+T_SHOT_END  = T_SHOT_FULL + SHOT_HOLD      # 690  screenshot begins fade to black
+T_BLACK     = T_SHOT_END + FADE            # 720  fully black, logo remains
+T_HOLD_END  = T_BLACK + BLACK_HOLD         # 840  logo-over-black hold ends
+T_LOOP      = T_HOLD_END + FADE            # 870  fade back to title; loop
 
-# screenshot pan: 1.3x over a 128-wide window -> +/-19.2 px centre offset
-SHOT_SCALE = 1.3
-PAN_X = (128 * SHOT_SCALE - 128) / 2.0         # 19.2
+# Logo pop: base pane is 90% of the window; scale overshoots to 100% of the
+# window (1/0.9) then settles back to 1.0 (= the 90% target). Starts small for
+# the pop feel (invisible until the fade-in, so the exact start value is cosmetic).
+LOGO_WIN_FRAC = 0.9
+POP_SCALE     = 1.0 / LOGO_WIN_FRAC        # 1.111  (90% pane -> 100% window)
+POP_START     = 0.6
 
 PANES = ["P_Background", "P_Title", "P_Screenshot", "P_Console", "P_Gamelogo"]
 TEXS  = ["Background.tpl", "Title.tpl", "Screenshot.tpl", "Console.tpl", "Gamelogo.tpl"]
 # geometry: (translate xyz, scale xy, size wh)   +y is UP, origin = centre
+# Console badge sits bottom-right with a 5px border: centre x = 64-16-5 = 43,
+# centre y = -(48-16-5) = -27. Game logo is 90% of the 128x96 window, centred.
+LOGO_W = 128 * LOGO_WIN_FRAC                   # 115.2
+LOGO_H = 96 * LOGO_WIN_FRAC                    # 86.4
 GEO = {
     "P_Background": ((0, 0, 0), (1.0, 1.0), (128, 96)),
     "P_Title":      ((0, 0, 0), (1.0, 1.0), (128, 96)),
-    "P_Screenshot": ((0, 0, 0), (1.0, 1.0), (128, 96)),   # scale/pan come from brlan
-    "P_Console":    ((0, -24, 0), (1.0, 1.0), (32, 32)),
-    "P_Gamelogo":   ((0, 24, 0), (1.0, 1.0), (128, 38)),
+    "P_Screenshot": ((0, 0, 0), (1.0, 1.0), (128, 96)),   # fills window; no zoom/pan
+    "P_Console":    ((43, -27, 0), (1.0, 1.0), (32, 32)),  # bottom-right, 5px border
+    "P_Gamelogo":   ((0, 0, 0), (1.0, 1.0), (LOGO_W, LOGO_H)),  # centred; pop via brlan
 }
 
 # Fallback text panes (shown by the code when the logo / console image is absent;
@@ -68,9 +85,13 @@ GEO = {
 # wider box so the text fits.
 TEXT_PANES = ["T_Gamelogo", "T_Console"]       # twins of P_Gamelogo / P_Console
 TEXT_TWIN  = {"T_Gamelogo": "P_Gamelogo", "T_Console": "P_Console"}
+# T_Gamelogo now sits centred (matching the centred logo); T_Console sits near
+# the bottom-right badge. With top-left origin (see make_txt note) the box left
+# edge is the text start, so these are positioned by translate, not centring.
+# Exact landing of the corner console label is an on-device calibration item.
 TEXT_GEO = {
-    "T_Gamelogo": ((0, 24, 0), (1.0, 1.0), (120, 34)),
-    "T_Console":  ((0, -22, 0), (1.0, 1.0), (120, 24)),
+    "T_Gamelogo": ((0, 0, 0), (1.0, 1.0), (118, 40)),
+    "T_Console":  ((20, -27, 0), (1.0, 1.0), (84, 22)),
 }
 # Game names run long (e.g. "Metroid Fusion (D, F, E)") and the Textbox has no
 # auto-wrap, so only a few glyphs fit across the 128px tile. A smaller font fits
@@ -218,29 +239,44 @@ def alpha_channel(pairs):
 
 
 def build_anim():
-    title = brlan.Animator("P_Title", [brlan.Tag(brlan.RLVC, [alpha_channel(
-        [(0, 255), (T_TITLE_OUT, 255), (T_SHOT_FULL, 0), (T_S4_END, 0), (T_LOOP, 255)])])])
+    # Title + console badge: full in stage 1, crossfade out to the screenshot,
+    # stay hidden, then fade back in at the loop. The console badge shares this
+    # exact schedule so the two appear and disappear as one.
+    title_fade = [(0, 255), (T_TITLE_OUT, 255), (T_SHOT_FULL, 0),
+                  (T_HOLD_END, 0), (T_LOOP, 255)]
 
-    shot = brlan.Animator("P_Screenshot", [
-        brlan.Tag(brlan.RLVC, [alpha_channel(
-            [(0, 0), (T_TITLE_OUT, 0), (T_SHOT_FULL, 255), (T_PAN_END, 255), (T_S4_FULL, 0), (T_LOOP, 0)])]),
+    def title_fader(name):
+        return brlan.Animator(name, [brlan.Tag(brlan.RLVC, [alpha_channel(title_fade)])])
+
+    # Screenshot: crossfade in, hold 7s, fade to black. No zoom/pan.
+    shot = brlan.Animator("P_Screenshot", [brlan.Tag(brlan.RLVC, [alpha_channel(
+        [(0, 0), (T_TITLE_OUT, 0), (T_SHOT_FULL, 255),
+         (T_SHOT_END, 255), (T_BLACK, 0), (T_LOOP, 0)])])])
+
+    # Game logo: pops in over the screenshot (fade + scale overshoot), holds
+    # through the fade-to-black, then fades out at the loop.
+    logo_alpha = [(0, 0), (T_LOGO_IN, 0), (T_LOGO_POP, 255),
+                  (T_HOLD_END, 255), (T_LOOP, 0)]
+    logo_scale = [(0, POP_START), (T_LOGO_IN, POP_START), (T_LOGO_POP, POP_SCALE),
+                  (T_LOGO_SET, 1.0), (T_LOOP, 1.0)]
+    logo = brlan.Animator("P_Gamelogo", [
+        brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)]),
         brlan.Tag(brlan.RLPA, [
-            brlan.Channel(brlan.T_X, H((0, PAN_X), (T_SHOT_FULL, PAN_X), (T_PAN_END, -PAN_X), (T_LOOP, PAN_X))),
-            brlan.Channel(brlan.T_SX, H((0, SHOT_SCALE), (T_LOOP, SHOT_SCALE))),
-            brlan.Channel(brlan.T_SY, H((0, SHOT_SCALE), (T_LOOP, SHOT_SCALE))),
+            brlan.Channel(brlan.T_SX, H(*logo_scale)),
+            brlan.Channel(brlan.T_SY, H(*logo_scale)),
         ]),
     ])
 
-    # stage-4 fade shared by the console + logo panes and their fallback-text twins
-    s4_fade = [(0, 0), (T_PAN_END, 0), (T_S4_FULL, 255), (T_S4_END, 255), (T_LOOP, 0)]
-
-    def fader(name):
-        return brlan.Animator(name, [brlan.Tag(brlan.RLVC, [alpha_channel(s4_fade)])])
+    # Fallback text twins: share their image twin's ALPHA only. T_Console tracks
+    # the title/console fade; T_Gamelogo tracks the logo fade (no scale overshoot
+    # -- scaling system-font text reads poorly).
+    console_text = brlan.Animator("T_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(title_fade)])])
+    logo_text = brlan.Animator("T_Gamelogo", [brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)])])
 
     return brlan.build(T_LOOP, [
-        title, shot,
-        fader("P_Console"), fader("P_Gamelogo"),
-        fader("T_Console"), fader("T_Gamelogo"),
+        title_fader("P_Title"), title_fader("P_Console"),
+        shot, logo,
+        console_text, logo_text,
     ], loop=True)
 
 

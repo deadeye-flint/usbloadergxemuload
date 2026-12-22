@@ -198,9 +198,9 @@ picks image-or-fallback per layer:
 |---|---|---|---|
 | `P_Background` / `Background.tpl` | solid black, `SetIconSolid` (runtime 4×4 RGBA8) | — | 128×96 |
 | `P_Title` / `Title.tpl` | `titles/<title>.png` | screenshot → `channel_rom_default_screen.png` | 128×96 |
-| `P_Screenshot` / `Screenshot.tpl` | `LoadROMPreviewPng` (RomImageType, §8) | `channel_rom_default_screen.png` | 128×96, scale 1.3 + pan (brlan) |
-| `P_Gamelogo` / `Gamelogo.tpl` | `logos/<title>.png` (aspect-padded) | **`T_Gamelogo` text** = game name | 128×38 @ y +24 |
-| `P_Console` / `Console.tpl` | `roms.conf` `icon` (aspect-padded) | **`T_Console` text** = console name | 32×32 @ y −24 |
+| `P_Screenshot` / `Screenshot.tpl` | `LoadROMPreviewPng` (RomImageType, §8) | `channel_rom_default_screen.png` | 128×96, fills window (no zoom/pan) |
+| `P_Gamelogo` / `Gamelogo.tpl` | `logos/<title>.png` (aspect-padded) | **`T_Gamelogo` text** = game name | 115×86 (90% window) centred; pop-in scale (brlan) |
+| `P_Console` / `Console.tpl` | `roms.conf` `icon` (aspect-padded) | **`T_Console` text** = console name | 32×32 @ `(43,−27)` bottom-right, 5px border |
 
 **Fallback text panes** `T_Gamelogo` / `T_Console` (`txt1`, cloned from the
 banner member) sit over their image twins and render with the **Wii system font**
@@ -212,20 +212,24 @@ text material is a `texmap=0` colour material (mat index 5); `fnl1` + the two
 `txt1` panes are added by `rom_icon_build.py` (which lifts the `txt1`/material
 templates from the banner member).
 
-**Animation timeline** (loop = **810 frames** ≈ 13.5 s @60 fps; PAL50 ~20%
-faster). Alpha via `RLVC 0x10`; pan via `RLPA` target 0; scale via targets 6/7:
+**Animation timeline** (loop = **870 frames** ≈ 14.5 s @60 fps; PAL50 ~20%
+faster). Alpha via `RLVC 0x10`; logo pop scale via `RLPA` targets 6/7:
 
 | Frames | Stage |
 |--------|-------|
-| 0–300 | Title full-screen (α255); others α0 |
-| 300–330 | Crossfade Title→Screenshot |
-| 330–510 | Screenshot α255, 1.3×, pans left (centre +19.2 → −19.2 px: left edge→right edge) |
-| 510–540 | Crossfade Screenshot→(Console+Gamelogo) |
-| 540–780 | Gamelogo (top) + Console (bottom) over black, hold |
-| 780–810 | Fade back to Title; loop |
+| 0–240 | Title full-screen + Console badge (bottom-right), α255; screenshot/logo α0 |
+| 240–270 | Crossfade Title+Console → Screenshot |
+| 270–690 | Screenshot α255, fills window (no zoom/pan) — 7 s |
+| 570–630 | Game logo pops in **over** the screenshot: α0→255 + scale 0.6→1.11 (100% window)→1.0 (90%) |
+| 690–720 | Screenshot fades to black; logo holds |
+| 720–840 | Logo over black, hold (2 s) |
+| 840–870 | Logo fades out as Title+Console fade back in; loop |
 
-Pan math: 128-wide window, 1.3× → 166.4 wide, so centre offset = ±19.2 to align
-left then right edge. Vertical overflow is clipped by the tile scissor.
+The Console badge and Title share one alpha schedule (appear/disappear as one).
+The fallback text twins (`T_Console`, `T_Gamelogo`) share their image twin's
+alpha only — the logo's pop-in scale is not applied to `T_Gamelogo` (scaling
+system-font text reads poorly). Pop scale: base pane is 90% of the window, so
+scale `1/0.9 ≈ 1.11` reaches 100% of the window at the overshoot peak.
 
 ---
 
