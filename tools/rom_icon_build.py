@@ -291,10 +291,12 @@ def build_anim():
         ]),
     ])
 
-    # Fallback text twins: share their image twin's ALPHA only. T_Console tracks
-    # the console fade; T_Gamelogo tracks the logo fade (no scale overshoot --
-    # scaling system-font text reads poorly).
-    console_text = brlan.Animator("T_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(console_fade)])])
+    # Fallback text twins (no scale overshoot -- scaling system-font text reads
+    # poorly). Both fade in together on the logo window: T_Gamelogo for the game
+    # name, T_Console for the console name below it. (The console *image* badge
+    # P_Console still uses console_fade / stage 1; only the text label rides the
+    # logo timing, as requested.)
+    console_text = brlan.Animator("T_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)])])
     logo_text = brlan.Animator("T_Gamelogo", [brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)])])
 
     return brlan.build(T_LOOP, [
