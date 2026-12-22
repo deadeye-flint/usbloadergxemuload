@@ -258,6 +258,23 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 	float charWidth = scale * (float)font->CharacterWidth();
 	int lineNumber = 0;
 
+#ifdef ICON_TEXT_DEBUG
+	// Glyph-loop probe: for a "T_*" pane at high alpha, count the quads actually
+	// emitted / Apply failures and log the first glyph's screen pos + texcoords +
+	// vertex-color alpha, a few times only. This is the last unobserved stage.
+	static int s_glyphDbg = 0;
+	const bool gdbg = dbgPane && parent_alpha > 200 && s_glyphDbg < 12;
+	int dbgGlyphs = 0, dbgApplyFail = 0;
+	bool dbgFirst = true;
+	if(gdbg)
+	{
+		++s_glyphDbg;
+		gprintf("Textbox[%s]: GLYPHLOOP a0=%u a1=%u chH=%d chW=%d scale=%.3f charW=%.2f x0=%.1f y0=%.1f fs=%.1f\n",
+			getName(), color0.a, color1.a, font->CharacterHeight(), font->CharacterWidth(),
+			scale, charWidth, xPos, yPos, header->font_size);
+	}
+#endif
+
 	for(const u16 *txtString = text; *txtString != 0; txtString++)
 	{
 		if(*txtString == '\n')
@@ -282,8 +299,27 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 			lastSheetIdx = charInfo->sheetIdx;
 
 			if(!font->Apply(charInfo->sheetIdx))
+			{
+#ifdef ICON_TEXT_DEBUG
+				if(gdbg) ++dbgApplyFail;
+#endif
 				continue;
+			}
 		}
+
+#ifdef ICON_TEXT_DEBUG
+		if(gdbg)
+		{
+			++dbgGlyphs;
+			if(dbgFirst)
+			{
+				dbgFirst = false;
+				gprintf("Textbox[%s]:   glyph '%c' sheet=%u s1=%.3f s2=%.3f t1=%.3f t2=%.3f\n",
+					getName(), (*txtString < 128 ? (char)*txtString : '?'),
+					charInfo->sheetIdx, charInfo->s1, charInfo->s2, charInfo->t1, charInfo->t2);
+			}
+		}
+#endif
 
 		if(charInfo->unk)
 			xPos += scale * (float)charInfo->advanceKerning;
@@ -310,6 +346,12 @@ void Textbox::Draw(const BannerResources& resources, u8 parent_alpha, const floa
 
 		xPos += scale * (float)charInfo->advanceGlyphX;
 	}
+
+#ifdef ICON_TEXT_DEBUG
+	if(gdbg)
+		gprintf("Textbox[%s]: GLYPHLOOP end glyphs=%d applyFail=%d xEnd=%.1f\n",
+			getName(), dbgGlyphs, dbgApplyFail, xPos);
+#endif
 }
 
 void Textbox::ProcessHermiteKey(const KeyType& type, float value)
