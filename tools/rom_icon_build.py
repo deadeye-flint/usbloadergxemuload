@@ -33,29 +33,33 @@ import brlan
 
 FPS = 60
 # timeline (frames) -------------------------------------------------------
-# Stage 1: title (full window) + console badge (bottom-right), held then faded
-#          out together as the screenshot crossfades in.
+# Stage 1: title (full window) + console badge (bottom-right). The console badge
+#          fades out 0.5s BEFORE the title crossfades to the screenshot.
 # Stage 2: screenshot fills the whole window (no zoom/pan), held 7s.
 # Stage 3: 5s into the screenshot, the game logo pops in OVER the screenshot
 #          (fade + scale overshoot to 100% window, settling to the 90% target).
 # Stage 4: after the 7s, the screenshot fades to black; the logo holds over
-#          black, then fades out as the title/console fade back in (loop).
-S1_HOLD    = 4 * FPS         # title + console held full
+#          black, then pops back OUT (the reverse of its pop-in) as the
+#          title/console fade back in (loop).
+S1_HOLD    = 4 * FPS         # title held full
 FADE       = FPS // 2        # every crossfade (0.5s)
+CON_LEAD   = FPS // 2        # console fades out this far before the title crossfade
 SHOT_HOLD  = 7 * FPS         # screenshot visible
 LOGO_DELAY = 5 * FPS         # after the screenshot appears, before the logo pops
-POP        = 1 * FPS         # logo pop-in duration
-BLACK_HOLD = 2 * FPS         # logo held over black before looping
+POP        = 1 * FPS         # logo pop-in (and pop-out) duration
+BLACK_HOLD = 2 * FPS         # logo held over black before popping out
 
-T_TITLE_OUT = S1_HOLD                      # 240  title + console begin fade
+T_TITLE_OUT = S1_HOLD                      # 240  title begins crossfade to shot
+T_CON_OUT   = T_TITLE_OUT - CON_LEAD       # 180  console fully gone (1s earlier)
 T_SHOT_FULL = S1_HOLD + FADE               # 270  screenshot full (crossfade done)
 T_LOGO_IN   = T_SHOT_FULL + LOGO_DELAY     # 570  logo starts popping in
 T_LOGO_POP  = T_LOGO_IN + POP // 2         # 600  scale overshoot peak (100% window)
 T_LOGO_SET  = T_LOGO_IN + POP              # 630  logo settled at 90% target
 T_SHOT_END  = T_SHOT_FULL + SHOT_HOLD      # 690  screenshot begins fade to black
 T_BLACK     = T_SHOT_END + FADE            # 720  fully black, logo remains
-T_HOLD_END  = T_BLACK + BLACK_HOLD         # 840  logo-over-black hold ends
-T_LOOP      = T_HOLD_END + FADE            # 870  fade back to title; loop
+T_HOLD_END  = T_BLACK + BLACK_HOLD         # 840  logo-over-black hold ends; pop-out starts
+T_LOGO_OUT_PK = T_HOLD_END + POP // 2      # 870  pop-out scale overshoot peak
+T_LOOP      = T_HOLD_END + POP             # 900  logo gone + title/console back; loop
 
 # Logo pop: base pane is 90% of the window; scale overshoots to 100% of the
 # window (1/0.9) then settles back to 1.0 (= the 90% target). Starts small for
@@ -239,26 +243,29 @@ def alpha_channel(pairs):
 
 
 def build_anim():
-    # Title + console badge: full in stage 1, crossfade out to the screenshot,
-    # stay hidden, then fade back in at the loop. The console badge shares this
-    # exact schedule so the two appear and disappear as one.
+    # Title: full in stage 1, crossfade out to the screenshot, stay hidden, then
+    # fade back in at the loop (crossfading with the logo's pop-out).
     title_fade = [(0, 255), (T_TITLE_OUT, 255), (T_SHOT_FULL, 0),
-                  (T_HOLD_END, 0), (T_LOOP, 255)]
+                  (T_LOGO_OUT_PK, 0), (T_LOOP, 255)]
 
-    def title_fader(name):
-        return brlan.Animator(name, [brlan.Tag(brlan.RLVC, [alpha_channel(title_fade)])])
+    # Console badge: like the title, but fades out 1s BEFORE the title crossfade;
+    # fades back in with the title at the loop.
+    console_fade = [(0, 255), (T_CON_OUT - FADE, 255), (T_CON_OUT, 0),
+                    (T_LOGO_OUT_PK, 0), (T_LOOP, 255)]
 
     # Screenshot: crossfade in, hold 7s, fade to black. No zoom/pan.
     shot = brlan.Animator("P_Screenshot", [brlan.Tag(brlan.RLVC, [alpha_channel(
         [(0, 0), (T_TITLE_OUT, 0), (T_SHOT_FULL, 255),
          (T_SHOT_END, 255), (T_BLACK, 0), (T_LOOP, 0)])])])
 
-    # Game logo: pops in over the screenshot (fade + scale overshoot), holds
-    # through the fade-to-black, then fades out at the loop.
+    # Game logo: pops in over the screenshot (fade in + scale overshoot to 100%
+    # window, settling to 90%), holds through the fade-to-black, then pops back
+    # OUT as the exact reverse of the pop-in (scale overshoot then shrink + fade).
     logo_alpha = [(0, 0), (T_LOGO_IN, 0), (T_LOGO_POP, 255),
-                  (T_HOLD_END, 255), (T_LOOP, 0)]
+                  (T_LOGO_OUT_PK, 255), (T_LOOP, 0)]
     logo_scale = [(0, POP_START), (T_LOGO_IN, POP_START), (T_LOGO_POP, POP_SCALE),
-                  (T_LOGO_SET, 1.0), (T_LOOP, 1.0)]
+                  (T_LOGO_SET, 1.0), (T_HOLD_END, 1.0), (T_LOGO_OUT_PK, POP_SCALE),
+                  (T_LOOP, POP_START)]
     logo = brlan.Animator("P_Gamelogo", [
         brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)]),
         brlan.Tag(brlan.RLPA, [
@@ -268,13 +275,14 @@ def build_anim():
     ])
 
     # Fallback text twins: share their image twin's ALPHA only. T_Console tracks
-    # the title/console fade; T_Gamelogo tracks the logo fade (no scale overshoot
-    # -- scaling system-font text reads poorly).
-    console_text = brlan.Animator("T_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(title_fade)])])
+    # the console fade; T_Gamelogo tracks the logo fade (no scale overshoot --
+    # scaling system-font text reads poorly).
+    console_text = brlan.Animator("T_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(console_fade)])])
     logo_text = brlan.Animator("T_Gamelogo", [brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)])])
 
     return brlan.build(T_LOOP, [
-        title_fader("P_Title"), title_fader("P_Console"),
+        brlan.Animator("P_Title", [brlan.Tag(brlan.RLVC, [alpha_channel(title_fade)])]),
+        brlan.Animator("P_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(console_fade)])]),
         shot, logo,
         console_text, logo_text,
     ], loop=True)

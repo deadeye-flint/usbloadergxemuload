@@ -14,7 +14,7 @@ What it is / is NOT:
     at runtime from loose PNGs). Each layer draws as a labelled colour box; you
     can drag a real PNG onto a layer in the page to preview actual art.
   * It does NOT verify .bnr *correctness* (fonts, on-device text positioning,
-    the 1.3x scissor clip) - those still need hardware. See docs/ROM_ARTWORK.md.
+    the per-tile scissor clip) - those still need hardware. See docs/ROM_ARTWORK.md.
 
 Usage:
     bnr_preview.py <in.bnr> [-o out.html]      # default: <in>.preview.html

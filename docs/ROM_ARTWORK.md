@@ -212,24 +212,26 @@ text material is a `texmap=0` colour material (mat index 5); `fnl1` + the two
 `txt1` panes are added by `rom_icon_build.py` (which lifts the `txt1`/material
 templates from the banner member).
 
-**Animation timeline** (loop = **870 frames** ≈ 14.5 s @60 fps; PAL50 ~20%
+**Animation timeline** (loop = **900 frames** ≈ 15 s @60 fps; PAL50 ~20%
 faster). Alpha via `RLVC 0x10`; logo pop scale via `RLPA` targets 6/7:
 
 | Frames | Stage |
 |--------|-------|
 | 0–240 | Title full-screen + Console badge (bottom-right), α255; screenshot/logo α0 |
-| 240–270 | Crossfade Title+Console → Screenshot |
+| 180–210 | Console badge fades out (0.5 s before the title crossfade) |
+| 240–270 | Crossfade Title → Screenshot |
 | 270–690 | Screenshot α255, fills window (no zoom/pan) — 7 s |
 | 570–630 | Game logo pops in **over** the screenshot: α0→255 + scale 0.6→1.11 (100% window)→1.0 (90%) |
 | 690–720 | Screenshot fades to black; logo holds |
 | 720–840 | Logo over black, hold (2 s) |
-| 840–870 | Logo fades out as Title+Console fade back in; loop |
+| 840–900 | Logo pops back **out** (reverse of the pop-in: scale 1.0→1.11→0.6, α→0) as Title+Console fade back in; loop |
 
-The Console badge and Title share one alpha schedule (appear/disappear as one).
-The fallback text twins (`T_Console`, `T_Gamelogo`) share their image twin's
-alpha only — the logo's pop-in scale is not applied to `T_Gamelogo` (scaling
-system-font text reads poorly). Pop scale: base pane is 90% of the window, so
-scale `1/0.9 ≈ 1.11` reaches 100% of the window at the overshoot peak.
+The Console badge fades **out** 0.5 s before the title crossfade, but fades back
+**in** with the title at the loop. The logo's pop-out is the exact time-reverse
+of its pop-in. The fallback text twins (`T_Console`, `T_Gamelogo`) share their
+image twin's alpha only — the logo's pop scale is not applied to `T_Gamelogo`
+(scaling system-font text reads poorly). Pop scale: base pane is 90% of the
+window, so scale `1/0.9 ≈ 1.11` reaches 100% of the window at the overshoot peak.
 
 ---
 
