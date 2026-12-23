@@ -164,7 +164,7 @@ GRID_ALPHA = 41           # 16% of 255 -- subtle overlay so the game art reads t
 SHIMMER_TEX    = "Shimmer.tpl"
 SHIMMER_PANE   = "P_Shimmer"
 SHIMMER_GEO    = ((0, 0, 0), (1.0, 1.0), (128, 96))
-SHIMMER_ALPHA  = 35        # overlay strength (0..255), tunable
+SHIMMER_ALPHA  = 70        # overlay strength (0..255), tunable
 # Vertical ping-pong: the band sweeps +/-SHIMMER_AMP texture-heights, kept near the
 # centre (smaller amplitude). SHIMMER_CYCLES full down-up cycles over the loop; the
 # scroll *speed* is 4*CYCLES*AMP / T_LOOP, so AMP and CYCLES are chosen with their

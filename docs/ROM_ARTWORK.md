@@ -385,7 +385,7 @@ handheld LCD:
 | Pane (z-order) | Texture | Effect |
 |---|---|---|
 | `P_Grid` | `Grid.tpl` | dot-matrix/LCD grid overlay (RGBA8, CLAMP); constant α≈41 (16%) |
-| `P_Shimmer` | `Shimmer.tpl` | iridescent rainbow sheen band (RGBA8, REPEAT); constant α≈35; RLTS vertical **ping-pong** scroll, `SHIMMER_CYCLES` down-up cycles of `±SHIMMER_AMP` texture-heights, kept near the tile centre, so the band sweeps up and down |
+| `P_Shimmer` | `Shimmer.tpl` | iridescent rainbow sheen band (RGBA8, REPEAT); constant α≈70; RLTS vertical **ping-pong** scroll, `SHIMMER_CYCLES` down-up cycles of `±SHIMMER_AMP` texture-heights, kept near the tile centre, so the band sweeps up and down |
 
 Tunables in `rom_icon_build.py`: `GRID_ALPHA`, `SHIMMER_ALPHA`, `SHIMMER_AMP`,
 `SHIMMER_CYCLES`. The scroll *speed* is `4·CYCLES·AMP / T_LOOP`, so to shrink the
