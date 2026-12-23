@@ -559,14 +559,6 @@ static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **
 			return true;
 	}
 
-	// per-system fallback cover from roms.conf
-	if (sys && sys->fallback_cover[0] != '\0' && CheckFile(sys->fallback_cover))
-	{
-		LoadFileToMem(sys->fallback_cover, buffer, size);
-		if (*buffer)
-			return true;
-	}
-
 	return false;
 }
 

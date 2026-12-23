@@ -46,7 +46,6 @@ system name to an emulator DOL path and ROM directory:
 [snes]
 dol  = sd:/apps/snes9xgx/boot.dol
 roms = usb:/roms/snes/
-cover_fallback = sd:/apps/usbloader_gx/images/roms/snes.png
 
 [nes]
 dol  = sd:/apps/fceugx/boot.dol

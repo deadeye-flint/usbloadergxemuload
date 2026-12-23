@@ -12,7 +12,6 @@ typedef struct _RomSystem
 	char name[32];          // "snes", "nes", ...
 	char dol[150];          // path to emulator DOL
 	char roms_path[150];    // root directory of ROMs for this system
-	char fallback_cover[150]; // per-system fallback cover image (may be empty)
 	char art_path[150];     // OPTIONAL art root override; empty = auto-discover via settings.xml
 	char icon[150];         // per-system console icon (e.g. 32x32 png) for the channel banner
 	char effect[16];        // OPTIONAL channel-icon effect family: "tv" (CRT), else base (empty/none)
@@ -22,7 +21,6 @@ typedef struct _RomSystem
 //!   [snes]
 //!   dol  = sd:/apps/snes9xgx/boot.dol
 //!   roms = usb:/roms/snes/
-//!   cover_fallback = sd:/apps/usbloader_gx/images/roms/snes.png
 //!   art_path = sd:/snes9xgx    (optional; overrides settings.xml art discovery)
 class CRomConfig
 {

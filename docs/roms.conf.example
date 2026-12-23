@@ -11,10 +11,8 @@
 #   dol            Full path to the emulator DOL that will be launched.
 #   roms           Root directory that is scanned for ROM files. May end with
 #                  or without a trailing slash; both are accepted.
-#   cover_fallback Optional. Image shown when no per-ROM cover is found.
 #   icon           Optional. Per-system console icon (a small, ~32x32 PNG) shown
-#                  in the final stage of the animated channel banner. Place it
-#                  next to the cover_fallback image.
+#                  in the final stage of the animated channel banner.
 #   art_path       Optional. Art root override, used only when the emulator's
 #                  settings.xml cannot be found/read next to its DOL. The
 #                  covers/ screenshots/ artwork/ logos/ titles/ subfolders are
@@ -37,7 +35,6 @@
 [snes]
 dol            = sd:/apps/snes9xgx/boot.dol
 roms           = usb:/roms/snes/
-cover_fallback = sd:/apps/usbloader_gx/images/roms/snes.png
 icon           = sd:/apps/usbloader_gx/images/roms/snes_icon.png
 effect         = tv
 #art_path      = sd:/snes9xgx
@@ -45,18 +42,15 @@ effect         = tv
 [nes]
 dol            = sd:/apps/fceugx/boot.dol
 roms           = usb:/roms/nes/
-cover_fallback = sd:/apps/usbloader_gx/images/roms/nes.png
 effect         = tv
 
 [gba]
 dol            = sd:/apps/vbagx/boot.dol
 roms           = usb:/roms/gba/
-cover_fallback = sd:/apps/usbloader_gx/images/roms/gba.png
 # handheld — dot-matrix/LCD grid overlay
 effect         = dmg
 
 [genesis]
 dol            = sd:/apps/genplus/boot.dol
 roms           = usb:/roms/genesis/
-cover_fallback = sd:/apps/usbloader_gx/images/roms/genesis.png
 effect         = tv

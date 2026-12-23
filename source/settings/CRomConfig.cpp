@@ -104,8 +104,6 @@ void CRomConfig::ParseLine(RomSystem &sys, char *line)
 		snprintf(sys.dol, sizeof(sys.dol), "%s", value);
 	else if (strcasecmp(name, "roms") == 0)
 		snprintf(sys.roms_path, sizeof(sys.roms_path), "%s", value);
-	else if (strcasecmp(name, "cover_fallback") == 0)
-		snprintf(sys.fallback_cover, sizeof(sys.fallback_cover), "%s", value);
 	else if (strcasecmp(name, "art_path") == 0)
 		snprintf(sys.art_path, sizeof(sys.art_path), "%s", value);
 	else if (strcasecmp(name, "icon") == 0)

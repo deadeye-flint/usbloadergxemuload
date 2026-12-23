@@ -31,14 +31,16 @@ the ROM list with no extra filter code.
 
 **File:** `source/settings/CRomConfig.cpp/h`
 
-Parses `roms.conf` (INI-like; `[section]` per system, `dol`/`roms`/`cover_fallback`
-keys). Produces a `std::vector<RomSystem>`:
+Parses `roms.conf` (INI-like; `[section]` per system, `dol`/`roms`/`art_path`/
+`icon`/`effect` keys). Produces a `std::vector<RomSystem>`:
 ```cpp
 struct RomSystem {
     char name[32];        // "snes", "nes", …
     char dol[150];        // path to emulator DOL
     char roms_path[150];  // root directory of ROMs for this system
-    char fallback_cover[150];
+    char art_path[150];   // optional art root override
+    char icon[150];       // optional per-system console icon
+    char effect[16];      // optional channel-icon effect family
 };
 ```
 
@@ -209,8 +211,9 @@ A ROM branch at the **top** of `LoadCoverImage()` returns early for
 Lookup order:
 1. Per-ROM cover `{ConfigPath}images/roms/{title}.png` (title = filename without
    extension, i.e. `header->title`)
-2. Per-system `fallback_cover` from `roms.conf` (via `RomConfig.GetSystemForROM`)
-3. Generic `nocover.png` / `nocoverFlat.png`
+2. Generic `nocover.png` / `nocoverFlat.png` — same as the Wii/GC modes. ROMs
+   deliberately have no per-system cover fallback (the channel-icon view has its
+   own dedicated `channel_rom_default_screen.png`).
 
 **Deviation:** the per-ROM cover folder is a fixed `{ConfigPath}images/roms/` for
 now (no `ROMsCoversPath` setting yet — see §7). All views (list, grid, carousel,

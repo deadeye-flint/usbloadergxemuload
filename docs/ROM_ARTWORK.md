@@ -71,8 +71,8 @@ artwork, logo, title}` (one parse per system). Order:
 
 ### `roms.conf` keys (`source/settings/CRomConfig.cpp`, `RomSystem`)
 
-`dol`, `roms` (required); `cover_fallback`, `art_path`, `icon`, `effect`
-(optional). See `docs/roms.conf.example`.
+`dol`, `roms` (required); `art_path`, `icon`, `effect` (optional).
+See `docs/roms.conf.example`.
 
 **`effect` = channel-icon effect family** (per system). `CreateROMIcon` picks the
 icon template `.bnr` by this key: `tv` → `rom_banner_tv.bnr` (CRT look), `dmg` →

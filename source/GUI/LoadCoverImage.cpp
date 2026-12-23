@@ -49,17 +49,9 @@ GuiImageData *LoadCoverImage(struct discHdr *header, bool Prefere3D, bool noCove
 				RomCover = new (std::nothrow) GuiImageData(RomPath);
 		}
 
-		// 3. Per-system fallback cover from roms.conf
-		if (!RomCover || !RomCover->GetImage())
-		{
-			if (sys && sys->fallback_cover[0] != '\0' && CheckFile(sys->fallback_cover))
-			{
-				delete RomCover;
-				RomCover = new (std::nothrow) GuiImageData(sys->fallback_cover);
-			}
-		}
-
-		// 4. Generic no-cover image
+		// 3. Generic no-cover image (nocover.png / nocoverFlat.png), exactly as the
+		//    Wii/GC modes do below. ROMs deliberately do not use a per-system cover
+		//    fallback here.
 		if (noCover && (!RomCover || !RomCover->GetImage()))
 		{
 			bool romFlag = Prefere3D;
