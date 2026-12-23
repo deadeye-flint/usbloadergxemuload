@@ -1209,12 +1209,12 @@ int GameBrowseMenu::MainLoop()
 			if (Settings.GameDisplayType == DISP_WII)
 				Settings.GameDisplayType = DISP_GC;
 			else if (Settings.GameDisplayType == DISP_GC)
+				Settings.GameDisplayType = DISP_ROMS;
+			else if (Settings.GameDisplayType == DISP_ROMS)
 				Settings.GameDisplayType = DISP_NAND;
 			else if (Settings.GameDisplayType == DISP_NAND)
 				Settings.GameDisplayType = DISP_EMUNAND;
 			else if (Settings.GameDisplayType == DISP_EMUNAND)
-				Settings.GameDisplayType = DISP_ROMS;
-			else if (Settings.GameDisplayType == DISP_ROMS)
 			{
 				Settings.GameDisplayType = DISP_CUSTOM;
 				if (Settings.LoaderMode & MODE_WIIGAMES)

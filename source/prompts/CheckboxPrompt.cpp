@@ -114,8 +114,8 @@ void CheckboxPrompt::AddCheckBox(const char *text, bool twoLines)
 		}
 		else if(size == 4)
 		{
-			Checkbox[size]->SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
-			Checkbox[size]->SetPosition(-210, -150);
+			Checkbox[size]->SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
+			Checkbox[size]->SetPosition(80, -108);
 		}
 		else if(size == 5)
 		{
@@ -155,8 +155,8 @@ void CheckboxPrompt::AddCheckBox(const char *text, bool twoLines)
 		}
 		else if(size == 4)
 		{
-			Checkbox[size]->SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
-			Checkbox[size]->SetPosition(-210, -150);
+			Checkbox[size]->SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
+			Checkbox[size]->SetPosition(40, -108);
 		}
 		else if(size == 5)
 		{
