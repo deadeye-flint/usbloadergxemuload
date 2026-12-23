@@ -601,8 +601,24 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
 	const RomArtFolders *art = sys ? &GetRomArtFolders(sys) : NULL;
 
+	// Pick the channel-icon template by the system's effect family (roms.conf
+	// `effect = tv`). The base and every family share the same pane names, so the
+	// rest of CreateROMIcon is identical. Fall back to the base if the variant is
+	// not embedded in this build.
+	const char *bnrFile = "rom_banner.bnr";
+	if (sys && sys->effect[0])
+	{
+		const char *variant = NULL;
+		if (strcasecmp(sys->effect, "tv") == 0)
+			variant = "rom_banner_tv.bnr";
+		// future families, e.g. dot-matrix:
+		// else if (strcasecmp(sys->effect, "dmg") == 0) variant = "rom_banner_dmg.bnr";
+		if (variant && Resources::GetFileSize(variant) > 0)
+			bnrFile = variant;
+	}
+
 	CustomBanner *newBanner = new CustomBanner;
-	newBanner->LoadIcon(Resources::GetFile("rom_banner.bnr"), Resources::GetFileSize("rom_banner.bnr"));
+	newBanner->LoadIcon(Resources::GetFile(bnrFile), Resources::GetFileSize(bnrFile));
 
 	// Ultimate fallback image for the screenshot/title layers.
 	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");

@@ -15,6 +15,7 @@ typedef struct _RomSystem
 	char fallback_cover[150]; // per-system fallback cover image (may be empty)
 	char art_path[150];     // OPTIONAL art root override; empty = auto-discover via settings.xml
 	char icon[150];         // per-system console icon (e.g. 32x32 png) for the channel banner
+	char effect[16];        // OPTIONAL channel-icon effect family: "tv" (CRT), else base (empty/none)
 } RomSystem;
 
 //! INI-like parser for roms.conf:

@@ -20,6 +20,10 @@
 #                  covers/ screenshots/ artwork/ logos/ titles/ subfolders are
 #                  assumed underneath it. Normally leave this unset — the art
 #                  folders are auto-discovered from the emulator's settings.xml.
+#   effect         Optional. Channel-icon effect family for this system:
+#                    tv   — CRT look (flickering static + scrolling gradient +
+#                           vignette) baked into the icon animation.
+#                  Omit (or anything unknown) for the plain base animation.
 #
 # Notes:
 #   - Lines starting with '#' or ';' are comments. Blank lines are ignored.
@@ -34,19 +38,23 @@ dol            = sd:/apps/snes9xgx/boot.dol
 roms           = usb:/roms/snes/
 cover_fallback = sd:/apps/usbloader_gx/images/roms/snes.png
 icon           = sd:/apps/usbloader_gx/images/roms/snes_icon.png
+effect         = tv
 #art_path      = sd:/snes9xgx
 
 [nes]
 dol            = sd:/apps/fceugx/boot.dol
 roms           = usb:/roms/nes/
 cover_fallback = sd:/apps/usbloader_gx/images/roms/nes.png
+effect         = tv
 
 [gba]
 dol            = sd:/apps/vbagx/boot.dol
 roms           = usb:/roms/gba/
 cover_fallback = sd:/apps/usbloader_gx/images/roms/gba.png
+# handheld — leave effect unset (future dot-matrix family)
 
 [genesis]
 dol            = sd:/apps/genplus/boot.dol
 roms           = usb:/roms/genesis/
 cover_fallback = sd:/apps/usbloader_gx/images/roms/genesis.png
+effect         = tv

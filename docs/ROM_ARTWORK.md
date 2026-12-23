@@ -71,8 +71,16 @@ artwork, logo, title}` (one parse per system). Order:
 
 ### `roms.conf` keys (`source/settings/CRomConfig.cpp`, `RomSystem`)
 
-`dol`, `roms` (required); `cover_fallback`, `art_path`, `icon` (optional). See
-`docs/roms.conf.example`.
+`dol`, `roms` (required); `cover_fallback`, `art_path`, `icon`, `effect`
+(optional). See `docs/roms.conf.example`.
+
+**`effect` = channel-icon effect family** (per system). `CreateROMIcon` picks the
+icon template `.bnr` by this key: `tv` → `rom_banner_tv.bnr` (CRT look), anything
+else/empty → the base `rom_banner.bnr`. It falls back to the base if the named
+variant isn't embedded in the build (`Resources::GetFileSize(variant) == 0`). All
+variants share the same pane names, so only the template choice differs. The
+detail banner (`CreateROMBanner`) always uses the base `.bnr` (the banner member
+is identical across variants — only the icon member differs). See §10.
 
 ---
 
@@ -312,3 +320,49 @@ cover views (§1) and the icon screenshot layer; the detail banner ignores it.
 - **Don't rename** the icon pane/texture names without updating `CreateROMIcon`
   and `rom_icon_build.py` together — they are the contract. The GC path
   (`custom_banner.bnr`: `Iconpng.tpl`/`HBLogo.tpl`) is independent; leave it.
+
+---
+
+## 10. Effect families (the TV variant)
+
+Per-system **effect families** give different consoles different channel-icon
+looks. Each family is a separate template `.bnr` built by `rom_icon_build.py`
+with an extra variant argument; the base sequence (§6) is unchanged, with the
+effect layers inserted **between the screenshot/title and the logo/console**.
+
+**Selection** — `roms.conf` `effect` key (§2). `CreateROMIcon` maps it to a
+template (`tv` → `rom_banner_tv.bnr`) and falls back to the base if that variant
+isn't embedded. Pane names are shared across variants, so the C++ fill code is
+identical; only `LoadIcon`'s source file changes.
+
+**TV variant** (`rom_icon_build.py <dir> tv`, loop still 900 frames):
+
+| Pane (z-order) | Texture | Effect |
+|---|---|---|
+| `P_Effect` | `Noise0..3.tpl` | TV static — RLTP flip-book, scrambled, new frame every 4f; constant α≈22 |
+| `P_Gradient` | `Gradient.tpl` | soft shade, RLTS vertical scroll (1 texture-height/loop, seamless, REPEAT wrap); α≈60 |
+| `P_Vignette` | `Vignette.tpl` | static RGBA dark-edge vignette; α 255 |
+
+Tunables are constants in `rom_icon_build.py` (`EFFECT_ALPHA`, `NOISE_STEP`,
+`GRADIENT_ALPHA`, `GRADIENT_SCROLL`, `VIGNETTE_ALPHA`).
+
+**Baked, not runtime-filled.** Unlike the per-ROM layers (screenshot/title/logo/
+console), the effect art is generic to the whole family, so it is **baked into the
+`.bnr` as real TPLs** by `tools/png2tpl.py` (I8 for noise/gradient, RGBA8 for the
+vignette; the gradient TPL + its material use `GX_REPEAT` so the scroll tiles).
+Source PNGs live in `data/tvfx/` (versioned, **not** embedded — outside the
+`filelist.sh` sweep). So `rom_banner_tv.bnr` is self-contained; `CreateROMIcon`
+only fills the per-ROM placeholder layers at runtime.
+
+**Build / preview:**
+```sh
+python3 tools/bnrtool.py unpack data/binary/rom_banner.bnr /tmp/rbtv
+python3 tools/rom_icon_build.py /tmp/rbtv tv          # bakes data/tvfx art in
+python3 tools/bnrtool.py repack /tmp/rbtv data/binary/rom_banner_tv.bnr
+python3 tools/bnr_preview.py data/binary/rom_banner_tv.bnr   # decodes baked TPLs
+```
+
+`bnr_preview` renders the baked effect textures directly from the `.bnr` (RLTP
+flip-book + RLTS scroll); per-ROM placeholder layers stay colour boxes. A new
+family (e.g. dot-matrix `dmg`) = a new variant in `rom_icon_build.py`, a new
+`rom_banner_dmg.bnr` in `data/binary/`, and one more branch in `CreateROMIcon`.
