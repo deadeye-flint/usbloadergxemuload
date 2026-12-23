@@ -129,15 +129,36 @@ class Animator:
 Channel.key_count = lambda self: len(self.keys)
 
 
-def build(frame_count, animators, loop=True):
-    """Return RLAN bytes for the given list of Animator, looping 0..frame_count."""
+def build(frame_count, animators, loop=True, palette_names=None):
+    """Return RLAN bytes for the given list of Animator, looping 0..frame_count.
+
+    palette_names: optional ordered texture names for RLTP (texture-pattern)
+    animation. The loader reads them as `nameOffsets = (u32*)(pai+1)` right after
+    the 20-byte header (offsets relative to that table) and feeds them to
+    layout.AddPalette; an RLTP step key's data2 then indexes this list, resolving
+    to the texture of that name (Material::Apply). Empty list -> file_count 0,
+    exactly as before.
+    """
+    palette_names = list(palette_names or [])
     pai_hdr_len = 20
+    file_count = len(palette_names)
+
+    # name-offset table (file_count u32) + strings, offsets relative to pai+20.
+    name_tbl, strings = bytearray(), bytearray()
+    str_base = file_count * 4
+    for nm in palette_names:
+        name_tbl += struct.pack(">I", str_base + len(strings))
+        strings += nm.encode("ascii") + b"\x00"
+    names_block = bytes(name_tbl) + bytes(strings)
+    while len(names_block) % 4:
+        names_block += b"\x00"
+
     anim_tbl_len = 4 * len(animators)
-    entry_offset = pai_hdr_len            # file_count == 0, so table follows header
+    entry_offset = pai_hdr_len + len(names_block)   # animator table follows the names
 
     # encode animator blobs, assign offsets from section start
     blobs, offsets = [], []
-    cursor = pai_hdr_len + anim_tbl_len
+    cursor = entry_offset + anim_tbl_len
     for a in animators:
         enc = a.encode()
         offsets.append(cursor)
@@ -147,7 +168,8 @@ def build(frame_count, animators, loop=True):
     section_size = cursor
     pai = bytearray()
     pai += struct.pack(">4sIHBBHHI", b"pai1", section_size, frame_count,
-                       1 if loop else 0, 0, 0, len(animators), entry_offset)
+                       1 if loop else 0, 0, file_count, len(animators), entry_offset)
+    pai += names_block
     for off in offsets:
         pai += struct.pack(">I", off)
     for b in blobs:
@@ -165,7 +187,7 @@ def build(frame_count, animators, loop=True):
 def parse(raw):
     magic, endian, version, fsize, offset, seccount = struct.unpack_from(">4sHHIHH", raw, 0)
     assert magic == b"RLAN" and endian == 0xFEFF and version == 0x0008, "bad RLAN header"
-    result = {"frame_count": None, "loop": None, "animators": []}
+    result = {"frame_count": None, "loop": None, "animators": [], "palettes": []}
     pos = offset
     for _ in range(seccount):
         smagic, ssize = struct.unpack_from(">4sI", raw, pos)
@@ -175,6 +197,11 @@ def parse(raw):
              anim_count, entry_offset) = struct.unpack_from(">4sIHBBHHI", raw, sec)
             result["frame_count"] = frame_count
             result["loop"] = loop
+            # RLTP palette/texture names: nameOffsets = (u32*)(pai+1), relative to pai+20
+            name_base = sec + 20
+            for no in struct.unpack_from(">%dI" % file_count, raw, name_base) if file_count else ():
+                s = name_base + no
+                result["palettes"].append(raw[s:raw.index(b"\x00", s)].decode("ascii", "replace"))
             offs = struct.unpack_from(">%dI" % anim_count, raw, sec + entry_offset)
             for ao in offs:
                 a = sec + ao

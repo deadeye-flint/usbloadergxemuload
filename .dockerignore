@@ -1,0 +1,9 @@
+# Keep dev-only artifacts out of the Docker build context. In particular the
+# offline icon previews live in data/binary/ (next to the .bnr), which filelist.sh
+# sweeps — if copied in, the build would try to embed a *.preview.html and fail.
+*.preview.html
+.git
+build/
+usbloader_gx/
+*.dol
+*.elf

@@ -26,10 +26,11 @@ brlyt field offsets (big-endian), all relative to the 8-byte section header:
 
 Usage: rom_icon_build.py <unpacked_dir>
 """
-import os, sys, struct, json
+import os, sys, struct, json, random
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import brlan
+import png2tpl
 
 FPS = 60
 # timeline (frames) -------------------------------------------------------
@@ -105,6 +106,64 @@ TEXT_GEO = {
 TEXT_FONTSIZE = {"T_Gamelogo": 14.0, "T_Console": 18.0}
 FONTS = ["wbf1.brfna"]                          # Wii system font (bound by Layout::Load)
 
+# --- TV effect variant --------------------------------------------------------
+# A flip-book "TV snow" layer (P_Effect) sits in z-order between the screenshot/
+# title and the logo/console, overlaying the game imagery. Four logo-free noise
+# frames are swapped by an RLTP (texture-pattern) step animation on the effect
+# material, in a scrambled order so it reads as random static. The noise textures
+# are filled at runtime like the other layers (generic art, same for every ROM).
+# Scanlines are a later pass.
+NOISE_TEXS   = ["Noise0.tpl", "Noise1.tpl", "Noise2.tpl", "Noise3.tpl"]
+EFFECT_PANE  = "P_Effect"
+EFFECT_GEO   = ((0, 0, 0), (1.0, 1.0), (128, 96))   # fills the tile
+EFFECT_ALPHA = 22         # subtle overlay strength (0..255), tunable
+NOISE_STEP   = 4          # swap the noise frame every N display frames
+NOISE_SEED   = 0xC0FFEE   # deterministic scramble order
+
+# A CRT vignette (dark grungy edges, transparent centre) sits ABOVE the noise but
+# below the logo/console, so noise + vignette together form the "screen". It's a
+# static RGBA overlay held at a constant alpha for the whole loop.
+VIGNETTE_TEX   = "Vignette.tpl"
+VIGNETTE_PANE  = "P_Vignette"
+VIGNETTE_GEO   = ((0, 0, 0), (1.0, 1.0), (128, 96))
+VIGNETTE_ALPHA = 255      # the PNG carries its own per-pixel alpha; 255 = full
+
+# A soft gradient (the sysmenu TVSheet) that slowly scrolls via texture-SRT
+# (RLTS), exactly like the stock channel animation. It sits above the noise and
+# below the vignette. GRADIENT_SCROLL = texture-heights travelled over the whole
+# loop; 1.0 wraps seamlessly at the loop point.
+GRADIENT_TEX    = "Gradient.tpl"
+GRADIENT_PANE   = "P_Gradient"
+GRADIENT_GEO    = ((0, 0, 0), (1.0, 1.0), (128, 96))
+GRADIENT_ALPHA  = 60       # overlay strength (0..255), tunable
+GRADIENT_SCROLL = 1.0      # full texture-heights scrolled over the loop (seamless)
+
+# The TV effect art is generic (identical for every ROM), so it is BAKED into the
+# .bnr as real TPLs rather than filled at runtime like the per-ROM layers. Each
+# entry: texture name -> (png under the art dir, GX format, wrap_s, wrap_t). The
+# gradient wraps so its RLTS scroll tiles seamlessly.
+TVFX_ART_DIR = "data/tvfx"
+EFFECT_ART = {
+    "Noise0.tpl":   ("tv_noise_0.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
+    "Noise1.tpl":   ("tv_noise_1.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
+    "Noise2.tpl":   ("tv_noise_2.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
+    "Noise3.tpl":   ("tv_noise_3.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
+    "Vignette.tpl": ("tv_vignette.png", png2tpl.RGBA8, png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
+    "Gradient.tpl": ("tv_gradient.png", png2tpl.I8,    png2tpl.GX_REPEAT, png2tpl.GX_REPEAT),
+}
+
+
+def variant_texs(variant):
+    return TEXS + NOISE_TEXS + [VIGNETTE_TEX, GRADIENT_TEX] if variant == "tv" else TEXS
+
+
+def variant_pics(variant):
+    """Pane z-order (pic1 section order) for a variant."""
+    if variant == "tv":
+        return ["P_Background", "P_Title", "P_Screenshot",
+                EFFECT_PANE, GRADIENT_PANE, VIGNETTE_PANE, "P_Console", "P_Gamelogo"]
+    return list(PANES)
+
 
 # ---------------------------------------------------------------------------
 # brlyt section walking (reuse the minimal model)
@@ -161,10 +220,12 @@ def build_mat1(mat_blobs):
     return b"mat1" + struct.pack(">I", 8 + len(body)) + body
 
 
-def make_material(template96, name, tex_index):
+def make_material(template96, name, tex_index, wrap_s=0, wrap_t=0):
     m = bytearray(template96)
     m[0:20] = name.encode("ascii")[:20].ljust(20, b"\x00")
-    struct.pack_into(">H", m, 0x40, tex_index)     # TextureMap.tex_index
+    struct.pack_into(">H", m, 0x40, tex_index)     # TextureMap.tex_index  @0x40
+    m[0x42] = wrap_s & 0xFF                          # TextureMap.wrap_s    @0x42
+    m[0x43] = wrap_t & 0xFF                          # TextureMap.wrap_t    @0x43 (GX_REPEAT=1)
     return bytes(m)
 
 
@@ -260,7 +321,21 @@ def alpha_channel(pairs):
     return brlan.Channel(brlan.T_ALPHA, H(*pairs), brlan.HERMITE)
 
 
-def build_anim():
+def noise_steps():
+    """Scrambled RLTP step keys: a new noise-frame index every NOISE_STEP frames,
+    never repeating the previous one, so the flip-book reads as random snow."""
+    rng = random.Random(NOISE_SEED)
+    keys, prev = [], -1
+    for f in range(0, T_LOOP, NOISE_STEP):
+        idx = rng.randrange(len(NOISE_TEXS))
+        if idx == prev:
+            idx = (idx + 1) % len(NOISE_TEXS)
+        keys.append((f, 0, idx))
+        prev = idx
+    return keys
+
+
+def build_anim(variant="base"):
     # Title: full in stage 1, crossfade out to the screenshot, stay hidden, then
     # fade back in at the loop (crossfading with the logo's pop-out).
     title_fade = [(0, 255), (T_TITLE_OUT, 255), (T_SHOT_FULL, 0),
@@ -300,18 +375,46 @@ def build_anim():
     console_text = brlan.Animator("T_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)])])
     logo_text = brlan.Animator("T_Gamelogo", [brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)])])
 
-    return brlan.build(T_LOOP, [
+    anims = [
         brlan.Animator("P_Title", [brlan.Tag(brlan.RLVC, [alpha_channel(title_fade)])]),
         brlan.Animator("P_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(console_fade)])]),
         shot, logo,
         console_text, logo_text,
-    ], loop=True)
+    ]
+
+    palette_names = None
+    if variant == "tv":
+        # Effect layer: a subtle noise overlay that plays the ENTIRE loop at a
+        # constant strength (no fade), sitting under the logo/console. The flicker
+        # itself is the RLTP flip-book on the effect material.
+        effect_alpha = [(0, EFFECT_ALPHA), (T_LOOP, EFFECT_ALPHA)]
+        anims.append(brlan.Animator(EFFECT_PANE,
+                     [brlan.Tag(brlan.RLVC, [alpha_channel(effect_alpha)])]))
+        anims.append(brlan.Animator(EFFECT_PANE,
+                     [brlan.Tag(brlan.RLTP, [brlan.Channel(0x00, noise_steps(),
+                      data_type=brlan.STEP, index=0)])], is_material=True))
+        # Vignette: static RGBA overlay, constant alpha for the whole loop.
+        anims.append(brlan.Animator(VIGNETTE_PANE,
+                     [brlan.Tag(brlan.RLVC, [alpha_channel(
+                      [(0, VIGNETTE_ALPHA), (T_LOOP, VIGNETTE_ALPHA)])])]))
+        # Gradient: constant alpha + a slow texture-SRT scroll (ty), like the stock
+        # TVSheet. One full texture-height over the loop wraps seamlessly.
+        anims.append(brlan.Animator(GRADIENT_PANE,
+                     [brlan.Tag(brlan.RLVC, [alpha_channel(
+                      [(0, GRADIENT_ALPHA), (T_LOOP, GRADIENT_ALPHA)])])]))
+        anims.append(brlan.Animator(GRADIENT_PANE,
+                     [brlan.Tag(brlan.RLTS, [brlan.Channel(0x01,
+                      H((0, 0.0), (T_LOOP, GRADIENT_SCROLL)), index=0)])],
+                     is_material=True))
+        palette_names = NOISE_TEXS
+
+    return brlan.build(T_LOOP, anims, loop=True, palette_names=palette_names)
 
 
 # ---------------------------------------------------------------------------
 # assemble the brlyt
 # ---------------------------------------------------------------------------
-def build_brlyt(src_raw, txt_tpl, text_mat):
+def build_brlyt(src_raw, txt_tpl, text_mat, variant="base"):
     hdr, secs = sections(src_raw)
     lyt1 = find(secs, b"lyt1")
     pan1 = find(secs, b"pan1")          # RootPane
@@ -330,11 +433,40 @@ def build_brlyt(src_raw, txt_tpl, text_mat):
     text_material[0:20] = b"T_text".ljust(20, b"\x00")
     materials.append(bytes(text_material))
 
-    pics = [make_pic(pic_tpl, PANES[i], i, GEO[PANES[i]]) for i in range(5)]
+    texs = list(TEXS)
+    # (pane, material_index) in z-order; base = pane i -> material i.
+    pic_specs = [(PANES[i], i) for i in range(5)]
+    if variant == "tv":
+        # Append noise textures (indices 5..8) + a vignette texture (index 9), then
+        # an effect material (texmap -> Noise0; RLTP swaps it among all four) and a
+        # vignette material (texmap -> Vignette). Appending keeps every base
+        # texture/material index unchanged.
+        noise0_tex = len(TEXS)                            # 5
+        texs += NOISE_TEXS                                # 5..8
+        vignette_tex = len(texs); texs += [VIGNETTE_TEX]  # 9
+        gradient_tex = len(texs); texs += [GRADIENT_TEX]  # 10
+        eff_mat_index = len(materials)                    # 6 (after 5 image + 1 text)
+        materials.append(make_material(mat_tpl, EFFECT_PANE, noise0_tex))
+        vig_mat_index = len(materials)                    # 7
+        materials.append(make_material(mat_tpl, VIGNETTE_PANE, vignette_tex))
+        grad_mat_index = len(materials)                   # 8
+        materials.append(make_material(mat_tpl, GRADIENT_PANE, gradient_tex,
+                                       png2tpl.GX_REPEAT, png2tpl.GX_REPEAT))  # scroll wraps
+        # z-order: noise over screenshot, then gradient, then vignette; all under
+        # the logo/console.
+        pic_specs.insert(3, (EFFECT_PANE, eff_mat_index))
+        pic_specs.insert(4, (GRADIENT_PANE, grad_mat_index))
+        pic_specs.insert(5, (VIGNETTE_PANE, vig_mat_index))
+
+    geo = dict(GEO)
+    geo[EFFECT_PANE] = EFFECT_GEO
+    geo[VIGNETTE_PANE] = VIGNETTE_GEO
+    geo[GRADIENT_PANE] = GRADIENT_GEO
+    pics = [make_pic(pic_tpl, nm, mi, geo[nm]) for nm, mi in pic_specs]
     txts = [make_txt(txt_tpl, name, TEXT_GEO[name], text_mat_index, 0, TEXT_FONTSIZE[name])
             for name in TEXT_PANES]
 
-    out_secs = ([lyt1, build_namelist(b"txl1", TEXS), build_namelist(b"fnl1", FONTS),
+    out_secs = ([lyt1, build_namelist(b"txl1", texs), build_namelist(b"fnl1", FONTS),
                  build_mat1(materials), pan1, pas1] + pics + txts + [pae1, grp1])
     body = b"".join(out_secs)
     out = bytearray(hdr) + body
@@ -346,8 +478,11 @@ def build_brlyt(src_raw, txt_tpl, text_mat):
 # ---------------------------------------------------------------------------
 # validation - mirror the loader so we catch mistakes without a Wii
 # ---------------------------------------------------------------------------
-def validate(brlyt, brlan_raw):
+def validate(brlyt, brlan_raw, variant="base"):
     hdr, secs = sections(brlyt)
+    exp_texs = variant_texs(variant)
+    exp_pics = variant_pics(variant)
+    n_img = 5                                   # base image materials (tex_index i)
     # textures
     txl1 = find(secs, b"txl1")
     tnum, toff = struct.unpack_from(">HH", txl1, 8)
@@ -357,18 +492,28 @@ def validate(brlyt, brlan_raw):
         o = struct.unpack_from(">I", txl1, name_base + toff + i * 8)[0]
         s = txl1[name_base + o:txl1.index(b"\x00", name_base + o)].decode("ascii")
         texs.append(s)
-    assert texs == TEXS, ("texture list", texs)
-    # materials: 5 image materials (tex_index i) + 1 text material (texmap=0).
+    assert texs == exp_texs, ("texture list", texs)
+    # materials: 5 image materials (tex_index i) + 1 text material (texmap=0) [+ 1
+    # effect material (texmap=1 -> first noise texture) for tv].
     mat1 = find(secs, b"mat1")
     mnum, moff = struct.unpack_from(">HH", mat1, 8)
-    assert mnum == 6, ("material count", mnum)
-    for i in range(5):
+    assert mnum == (9 if variant == "tv" else 6), ("material count", mnum)
+    for i in range(n_img):
         mo = struct.unpack_from(">I", mat1, 12 + moff + i * 4)[0]
         assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1  # texture_map == 1
         ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]               # TextureMap.tex_index
         assert ti == i, ("material %d -> tex %d" % (i, ti))
     mo = struct.unpack_from(">I", mat1, 12 + moff + 5 * 4)[0]
     assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 0, "text material texmap!=0"
+    if variant == "tv":
+        n_noise = len(NOISE_TEXS)
+        for mi, exp_ti, label in ((6, len(TEXS), "effect"),                  # -> Noise0
+                                  (7, len(TEXS) + n_noise, "vignette"),      # -> Vignette
+                                  (8, len(TEXS) + n_noise + 1, "gradient")): # -> Gradient
+            mo = struct.unpack_from(">I", mat1, 12 + moff + mi * 4)[0]
+            assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1, "%s material texmap!=1" % label
+            ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]
+            assert ti == exp_ti, ("%s material -> tex %d" % (label, ti))
     # font list binds the system font
     fnl1 = find(secs, b"fnl1")
     fnum, foff = struct.unpack_from(">HH", fnl1, 8)
@@ -378,7 +523,7 @@ def validate(brlyt, brlan_raw):
     # image panes (pic1) and fallback text panes (txt1)
     pics = [pane_name(d) for m, d in secs if m == b"pic1"]
     txts = [pane_name(d) for m, d in secs if m == b"txt1"]
-    assert pics == PANES, ("pic order", pics)
+    assert pics == exp_pics, ("pic order", pics)
     assert txts == TEXT_PANES, ("txt order", txts)
     for m, d in secs:
         if m == b"pic1":
@@ -386,18 +531,29 @@ def validate(brlyt, brlan_raw):
         if m == b"txt1":
             assert struct.unpack_from(">H", d, 0x4C + 4)[0] == 5         # text material
             assert struct.unpack_from(">H", d, 0x4C + 6)[0] < fnum       # font index
-    # animation refers only to existing panes
+    # animation refers only to existing panes/materials
     a = brlan.parse(brlan_raw)
+    allowed = set(exp_pics) | set(TEXT_PANES)
     for anim in a["animators"]:
-        assert anim["name"] in PANES + TEXT_PANES, ("anim pane", anim["name"])
+        assert anim["name"] in allowed, ("anim pane", anim["name"])
     assert a["frame_count"] == T_LOOP
+    if variant == "tv":
+        assert a["palettes"] == NOISE_TEXS, ("palette names", a["palettes"])
     return texs, a
 
 
 def main():
-    if len(sys.argv) != 2:
+    argv = sys.argv[1:]
+    art_dir = TVFX_ART_DIR
+    if "--art-dir" in argv:
+        art_dir = argv[argv.index("--art-dir") + 1]
+    args = [a for a in argv if not a.startswith("-") and a != art_dir]
+    if len(args) < 1 or len(args) > 2:
         print(__doc__); sys.exit(1)
-    root = sys.argv[1]
+    root = args[0]
+    variant = args[1] if len(args) == 2 else "base"
+    if variant not in ("base", "tv"):
+        print("unknown variant %r (expected base|tv)" % variant); sys.exit(1)
     blyt_dir = os.path.join(root, "icon", "arc", "blyt")
     anim_dir = os.path.join(root, "icon", "arc", "anim")
     timg_dir = os.path.join(root, "icon", "arc", "timg")
@@ -405,34 +561,47 @@ def main():
     src = open(os.path.join(blyt_dir, "icon.brlyt"), "rb").read()
     banner = open(os.path.join(root, "banner", "arc", "blyt", "banner.brlyt"), "rb").read()
     txt_tpl, text_mat = extract_text_templates(banner)
-    brlyt = build_brlyt(src, txt_tpl, text_mat)
-    anim = build_anim()
+    brlyt = build_brlyt(src, txt_tpl, text_mat, variant)
+    anim = build_anim(variant)
 
-    texs, parsed = validate(brlyt, anim)
+    texs, parsed = validate(brlyt, anim, variant)
 
     open(os.path.join(blyt_dir, "icon.brlyt"), "wb").write(brlyt)
     open(os.path.join(anim_dir, "icon.brlan"), "wb").write(anim)
-    # placeholder TPLs: clone any existing tpl into the five new names
+    # Textures: BAKE the generic effect art (EFFECT_ART) as real TPLs from the art
+    # dir; for the per-ROM layers (screenshot/title/logo/console/background), keep a
+    # placeholder TPL that CreateROMIcon overwrites at runtime.
     existing = [f for f in os.listdir(timg_dir) if f.endswith(".tpl")]
     tpl_tpl = open(os.path.join(timg_dir, existing[0]), "rb").read()
     for f in existing:
         os.remove(os.path.join(timg_dir, f))
-    for t in TEXS:
-        open(os.path.join(timg_dir, t), "wb").write(tpl_tpl)
+    baked = []
+    for t in texs:
+        art = EFFECT_ART.get(t)
+        png = os.path.join(art_dir, art[0]) if art else None
+        if art and os.path.exists(png):
+            tpl, (w, h) = png2tpl.png_to_tpl(png, art[1], art[2], art[3])
+            open(os.path.join(timg_dir, t), "wb").write(tpl)
+            baked.append("%s(%dx%d)" % (t, w, h))
+        else:
+            open(os.path.join(timg_dir, t), "wb").write(tpl_tpl)   # per-ROM placeholder
 
     # the icon member's file list in the manifest must match the new tree
     mpath = os.path.join(root, "manifest.json")
     manifest = json.load(open(mpath))
     files = (["/arc/blyt/icon.brlyt", "/arc/anim/icon.brlan"]
-             + ["/arc/timg/" + t for t in TEXS])
+             + ["/arc/timg/" + t for t in texs])
     for member in manifest["members"]:
         if member.get("name") == "icon.bin":
             member["files"] = files
     json.dump(manifest, open(mpath, "w"), indent=2)
 
-    print("icon.brlyt %d bytes, icon.brlan %d bytes, %d textures" % (len(brlyt), len(anim), len(texs)))
+    print("icon.brlyt %d bytes, icon.brlan %d bytes, %d textures (variant=%s)"
+          % (len(brlyt), len(anim), len(texs), variant))
+    if baked:
+        print("baked: %s" % ", ".join(baked))
     print("validation OK: panes=%s text=%s loop=%d"
-          % (",".join(PANES), ",".join(TEXT_PANES), parsed["frame_count"]))
+          % (",".join(variant_pics(variant)), ",".join(TEXT_PANES), parsed["frame_count"]))
 
 
 if __name__ == "__main__":

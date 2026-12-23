@@ -9,3 +9,7 @@ usbloader_gx/
 /source/themes/filelist.h
 /source/version.h
 /usbloader_gx.zip
+
+# offline icon previews (generated next to the .bnr in data/binary; must never be
+# committed or copied into the DOL build, since filelist.sh would try to embed them)
+*.preview.html
