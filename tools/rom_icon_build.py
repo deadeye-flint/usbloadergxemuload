@@ -157,6 +157,22 @@ GRID_PANE  = "P_Grid"
 GRID_GEO   = ((0, 0, 0), (1.0, 1.0), (128, 96))   # fills the tile
 GRID_ALPHA = 41           # 16% of 255 -- subtle overlay so the game art reads through
 
+# An iridescent "rainbow" sheen band (full-width, hue across the width, soft gaussian
+# edges) sits OVER the grid and slowly sweeps up and down the tile via an RLTS
+# texture scroll -- like the glare on a glossy handheld LCD. The band texture tiles
+# under REPEAT, and the scroll ping-pongs (down then back up) over the loop.
+SHIMMER_TEX    = "Shimmer.tpl"
+SHIMMER_PANE   = "P_Shimmer"
+SHIMMER_GEO    = ((0, 0, 0), (1.0, 1.0), (128, 96))
+SHIMMER_ALPHA  = 35        # overlay strength (0..255), tunable
+# Vertical ping-pong: the band sweeps +/-SHIMMER_AMP texture-heights, kept near the
+# centre (smaller amplitude). SHIMMER_CYCLES full down-up cycles over the loop; the
+# scroll *speed* is 4*CYCLES*AMP / T_LOOP, so AMP and CYCLES are chosen with their
+# product fixed (0.45) to hold the original one-cycle/0.45-amp speed while shrinking
+# the travel. 0.225 amp x 2 cycles keeps the band within the middle ~45% of the tile.
+SHIMMER_AMP    = 0.225
+SHIMMER_CYCLES = 2
+
 EFFECT_ART = {
     "Noise0.tpl":   ("tv_noise_0.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
     "Noise1.tpl":   ("tv_noise_1.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
@@ -165,6 +181,7 @@ EFFECT_ART = {
     "Vignette.tpl": ("tv_vignette.png", png2tpl.RGBA8, png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
     "Gradient.tpl": ("tv_gradient.png", png2tpl.I8,    png2tpl.GX_REPEAT, png2tpl.GX_REPEAT),
     "Grid.tpl":     ("grid.png",       png2tpl.RGBA8, png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
+    "Shimmer.tpl":  ("shimmer.png",    png2tpl.RGBA8, png2tpl.GX_REPEAT, png2tpl.GX_REPEAT),
 }
 
 
@@ -172,7 +189,7 @@ def variant_texs(variant):
     if variant == "tv":
         return TEXS + NOISE_TEXS + [VIGNETTE_TEX, GRADIENT_TEX]
     if variant == "dmg":
-        return TEXS + [GRID_TEX]
+        return TEXS + [GRID_TEX, SHIMMER_TEX]
     return TEXS
 
 
@@ -183,7 +200,7 @@ def variant_pics(variant):
                 EFFECT_PANE, GRADIENT_PANE, VIGNETTE_PANE, "P_Console", "P_Gamelogo"]
     if variant == "dmg":
         return ["P_Background", "P_Title", "P_Screenshot",
-                GRID_PANE, "P_Console", "P_Gamelogo"]
+                GRID_PANE, SHIMMER_PANE, "P_Console", "P_Gamelogo"]
     return list(PANES)
 
 
@@ -343,6 +360,16 @@ def alpha_channel(pairs):
     return brlan.Channel(brlan.T_ALPHA, H(*pairs), brlan.HERMITE)
 
 
+def shimmer_scroll_keys():
+    """Triangle-wave (frame, ty) keys for the shimmer band: SHIMMER_CYCLES full
+    down-up cycles over the loop, alternating -/+ SHIMMER_AMP at each turn. The
+    equal frame spacing keeps the scroll speed constant; the ends match (-AMP at 0
+    and T_LOOP) so it loops seamlessly."""
+    segs = 2 * SHIMMER_CYCLES
+    return [(T_LOOP * i // segs, -SHIMMER_AMP if i % 2 == 0 else SHIMMER_AMP)
+            for i in range(segs + 1)]
+
+
 def noise_steps():
     """Scrambled RLTP step keys: a new noise-frame index every NOISE_STEP frames,
     never repeating the previous one, so the flip-book reads as random snow."""
@@ -431,11 +458,21 @@ def build_anim(variant="base"):
         palette_names = NOISE_TEXS
 
     if variant == "dmg":
-        # Dot-matrix grid: a static baked overlay held at a constant alpha for the
-        # whole loop (no motion yet -- first step is just the full-screen grid).
+        # Dot-matrix grid: a static baked overlay held at a constant alpha the whole
+        # loop.
         anims.append(brlan.Animator(GRID_PANE,
                      [brlan.Tag(brlan.RLVC, [alpha_channel(
                       [(0, GRID_ALPHA), (T_LOOP, GRID_ALPHA)])])]))
+        # Shimmer band: constant alpha + a slow vertical texture-SRT (ty) ping-pong,
+        # so the rainbow sheen sweeps down then back up over the loop. Hermite keys
+        # with zero slope ease at the turn-arounds, reading as a gentle drift.
+        anims.append(brlan.Animator(SHIMMER_PANE,
+                     [brlan.Tag(brlan.RLVC, [alpha_channel(
+                      [(0, SHIMMER_ALPHA), (T_LOOP, SHIMMER_ALPHA)])])]))
+        anims.append(brlan.Animator(SHIMMER_PANE,
+                     [brlan.Tag(brlan.RLTS, [brlan.Channel(0x01,
+                      H(*shimmer_scroll_keys()), index=0)])],
+                     is_material=True))
 
     return brlan.build(T_LOOP, anims, loop=True, palette_names=palette_names)
 
@@ -487,19 +524,26 @@ def build_brlyt(src_raw, txt_tpl, text_mat, variant="base"):
         pic_specs.insert(4, (GRADIENT_PANE, grad_mat_index))
         pic_specs.insert(5, (VIGNETTE_PANE, vig_mat_index))
     if variant == "dmg":
-        # One baked grid texture (index 5) + its material (texmap -> Grid), inserted
-        # over the screenshot and under the logo/console. Base indices stay unchanged.
+        # Baked grid texture (index 5) + shimmer texture (index 6) and their
+        # materials, inserted over the screenshot and under the logo/console (grid
+        # under shimmer). Base indices stay unchanged.
         grid_tex = len(TEXS)                              # 5
         texs += [GRID_TEX]
+        shimmer_tex = len(texs); texs += [SHIMMER_TEX]    # 6
         grid_mat_index = len(materials)                   # 6 (after 5 image + 1 text)
         materials.append(make_material(mat_tpl, GRID_PANE, grid_tex))
+        shimmer_mat_index = len(materials)                # 7
+        materials.append(make_material(mat_tpl, SHIMMER_PANE, shimmer_tex,
+                                       png2tpl.GX_REPEAT, png2tpl.GX_REPEAT))  # scroll wraps
         pic_specs.insert(3, (GRID_PANE, grid_mat_index))
+        pic_specs.insert(4, (SHIMMER_PANE, shimmer_mat_index))
 
     geo = dict(GEO)
     geo[EFFECT_PANE] = EFFECT_GEO
     geo[VIGNETTE_PANE] = VIGNETTE_GEO
     geo[GRADIENT_PANE] = GRADIENT_GEO
     geo[GRID_PANE] = GRID_GEO
+    geo[SHIMMER_PANE] = SHIMMER_GEO
     pics = [make_pic(pic_tpl, nm, mi, geo[nm]) for nm, mi in pic_specs]
     txts = [make_txt(txt_tpl, name, TEXT_GEO[name], text_mat_index, 0, TEXT_FONTSIZE[name])
             for name in TEXT_PANES]
@@ -535,7 +579,7 @@ def validate(brlyt, brlan_raw, variant="base"):
     # effect material (texmap=1 -> first noise texture) for tv].
     mat1 = find(secs, b"mat1")
     mnum, moff = struct.unpack_from(">HH", mat1, 8)
-    exp_mnum = {"tv": 9, "dmg": 7}.get(variant, 6)
+    exp_mnum = {"tv": 9, "dmg": 8}.get(variant, 6)
     assert mnum == exp_mnum, ("material count", mnum)
     for i in range(n_img):
         mo = struct.unpack_from(">I", mat1, 12 + moff + i * 4)[0]
@@ -554,10 +598,12 @@ def validate(brlyt, brlan_raw, variant="base"):
             ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]
             assert ti == exp_ti, ("%s material -> tex %d" % (label, ti))
     if variant == "dmg":
-        mo = struct.unpack_from(">I", mat1, 12 + moff + 6 * 4)[0]      # grid material
-        assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1, "grid material texmap!=1"
-        ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]
-        assert ti == len(TEXS), ("grid material -> tex %d" % ti)
+        for mi, exp_ti, label in ((6, len(TEXS), "grid"),             # -> Grid
+                                  (7, len(TEXS) + 1, "shimmer")):      # -> Shimmer
+            mo = struct.unpack_from(">I", mat1, 12 + moff + mi * 4)[0]
+            assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1, "%s material texmap!=1" % label
+            ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]
+            assert ti == exp_ti, ("%s material -> tex %d" % (label, ti))
     # font list binds the system font
     fnl1 = find(secs, b"fnl1")
     fnum, foff = struct.unpack_from(">HH", fnl1, 8)
