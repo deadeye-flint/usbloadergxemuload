@@ -175,17 +175,21 @@ def build_model(bnr_path, tex_pngs=None):
     layout = parse_brlyt(brlyt)
     anim = brlan.parse(brlan_raw)
     # How CreateROMIcon loads each texture (source/banner/OpeningBNR.cpp):
-    #   SetIconPngImage       -> stretch to fill the pane (ignores aspect)
-    #   SetIconPngImageAspect -> letterbox/pillarbox, preserving aspect
-    # Only the logo and console badge are aspect-preserved; everything else fills.
+    #   SetIconPngImage        -> stretch to fill the pane (ignores aspect)
+    #   SetIconPngImageAspect  -> letterbox/pillarbox, preserving aspect ("contain")
+    #   SetIconPngImageCropped -> crop to the pane aspect, preserving aspect ("cover")
+    # Logo/console are aspect-preserved (contain); screenshot/title are cropped
+    # (cover); anything else stretches to fill.
     ASPECT_TEX = {"Gamelogo.tpl", "Console.tpl"}
+    COVER_TEX = {"Screenshot.tpl", "Title.tpl"}
     # Default sample strings for the fallback text panes (the real text is set at
     # runtime via SetIconText -> GameTitles.GetTitle / console name). A long game
     # name is the default so clipping against the 128px tile is visible; editable
     # in the page.
     SAMPLE = {"T_Gamelogo": "Metroid Fusion (D, F, E)", "T_Console": "SNES"}
     for p in layout["panes"]:
-        p["fit"] = "aspect" if p.get("tex") in ASPECT_TEX else "fill"
+        tex = p.get("tex")
+        p["fit"] = "aspect" if tex in ASPECT_TEX else ("cover" if tex in COVER_TEX else "fill")
         if p["kind"] == "txt1":
             p["sample"] = SAMPLE.get(p["name"], p["name"])
     # Texture art for the preview, keyed by texture name:
@@ -530,6 +534,12 @@ function draw(f) {
         let dw = w, dh = h;
         if (ar > pr) dh = w/ar; else dw = h*ar;
         ctx.drawImage(img, cx-dw/2, cy-dh/2, dw, dh);
+      } else if (p.fit === 'cover') {
+        // crop to the pane aspect, preserving aspect -- SetIconPngImageCropped
+        const iw = img.naturalWidth, ih = img.naturalHeight, ar = iw/ih, pr = w/h;
+        let sw = iw, sh = ih;
+        if (ar > pr) sw = ih*pr; else sh = iw/pr;   // crop the long dimension, centred
+        ctx.drawImage(img, (iw-sw)/2, (ih-sh)/2, sw, sh, cx-w/2, cy-h/2, w, h);
       } else {
         // stretch to fill the pane box -- SetIconPngImage
         ctx.drawImage(img, cx-w/2, cy-h/2, w, h);

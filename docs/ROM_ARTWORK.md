@@ -75,8 +75,9 @@ artwork, logo, title}` (one parse per system). Order:
 (optional). See `docs/roms.conf.example`.
 
 **`effect` = channel-icon effect family** (per system). `CreateROMIcon` picks the
-icon template `.bnr` by this key: `tv` → `rom_banner_tv.bnr` (CRT look), anything
-else/empty → the base `rom_banner.bnr`. It falls back to the base if the named
+icon template `.bnr` by this key: `tv` → `rom_banner_tv.bnr` (CRT look), `dmg` →
+`rom_banner_dmg.bnr` (dot-matrix/LCD grid), anything else/empty → the base
+`rom_banner.bnr`. It falls back to the base if the named
 variant isn't embedded in the build (`Resources::GetFileSize(variant) == 0`). All
 variants share the same pane names, so only the template choice differs. The
 detail banner (`CreateROMBanner`) always uses the base `.bnr` (the banner member
@@ -209,8 +210,8 @@ picks image-or-fallback per layer:
 | Pane / texture | Source (code) | Fallback | Geometry |
 |---|---|---|---|
 | `P_Background` / `Background.tpl` | solid black, `SetIconSolid` (runtime 4×4 RGBA8) | — | 128×96 |
-| `P_Title` / `Title.tpl` | `titles/<title>.png` | screenshot → `channel_rom_default_screen.png` | 128×96 |
-| `P_Screenshot` / `Screenshot.tpl` | `LoadROMPreviewPng` (RomImageType, §8) | `channel_rom_default_screen.png` | 128×96, fills window (no zoom/pan) |
+| `P_Title` / `Title.tpl` | `titles/<title>.png` | screenshot → `channel_rom_default_screen.png` | 128×96, cover-crop |
+| `P_Screenshot` / `Screenshot.tpl` | `LoadROMPreviewPng` (RomImageType, §8) | `channel_rom_default_screen.png` | 128×96, cover-crop (no distortion) |
 | `P_Gamelogo` / `Gamelogo.tpl` | `logos/<title>.png` (aspect-padded) | **`T_Gamelogo` text** = game name | 115×86 (90% window) centred; pop-in scale (brlan) |
 | `P_Console` / `Console.tpl` | `roms.conf` `icon` (aspect-padded) | **`T_Console` text** = console name | 32×32 @ `(43,−27)` bottom-right, 5px border |
 
@@ -272,10 +273,15 @@ the close-up always shows the richest art.
   GX RGBA8, **stretch** to the pane. `SetIconTexture(tex, data, w, h, fmt)` takes
   **GX-tiled** data directly (used by `SetIconSolid` for the black backdrop).
 - `SetIconPngImageAspect(tex, png, size, aspect)` / `LoadTextureFromPngPadded` —
-  letterbox/pillarbox the PNG onto a transparent canvas matching the pane aspect,
-  so logos keep their proportions instead of stretching. `CreateROMIcon` reads
-  the live aspect via `GetIconPaneAspect("P_Gamelogo")` / `"P_Console"`, so
-  resizing those panes in `rom_icon_build.py` auto-updates the padding target.
+  letterbox/pillarbox the PNG onto a transparent canvas matching the pane aspect
+  ("contain"), so logos keep their proportions instead of stretching.
+- `SetIconPngImageCropped(tex, png, size, aspect)` / `LoadTextureFromPngCropped` —
+  centre-crop the PNG to the pane aspect ("cover", cf. CSS `object-fit: cover`), so
+  it fills the pane with no distortion and the overflow on the long dimension is
+  cropped. Used for the **screenshot and title** icon layers so wide (GBA) or tall
+  art fills the tile cleanly instead of squashing. `CreateROMIcon` reads the live
+  aspect via `GetIconPaneAspect("P_Gamelogo")` / `"P_Console"` / `"P_Screenshot"` /
+  `"P_Title"`, so resizing those panes in `rom_icon_build.py` auto-updates the target.
 - `SetBannerText(pane, str)`, `SetBannerPaneVisible(pane, bool)` — banner member.
 - `SetIconText(pane, str)`, `SetIconPaneVisible(pane, bool)` — icon member
   (added for the fallback text panes; mirror the banner versions on `layout_icon`).
@@ -368,5 +374,22 @@ python3 tools/bnr_preview.py data/binary/rom_banner_tv.bnr   # decodes baked TPL
 
 `bnr_preview` renders the baked effect textures directly from the `.bnr` (RLTP
 flip-book + RLTS scroll); per-ROM placeholder layers stay colour boxes. A new
-family (e.g. dot-matrix `dmg`) = a new variant in `rom_icon_build.py`, a new
-`rom_banner_dmg.bnr` in `data/binary/`, and one more branch in `CreateROMIcon`.
+family = a new variant in `rom_icon_build.py`, a new `rom_banner_<x>.bnr` in
+`data/binary/`, and one more branch in `CreateROMIcon`.
+
+**Dot-matrix variant** (`rom_icon_build.py <dir> dmg`, loop still 900 frames) —
+a single baked `P_Grid` layer (over the screenshot/title, under the logo/console)
+holding a full-tile LCD grid at a constant alpha:
+
+| Pane (z-order) | Texture | Effect |
+|---|---|---|
+| `P_Grid` | `Grid.tpl` | dot-matrix/LCD grid overlay (RGBA8, CLAMP); constant α≈41 (16%) |
+
+Tunable: `GRID_ALPHA` in `rom_icon_build.py`. The art is authored **full-tile**
+(there is no static texture-tiling knob — the icon panes use a fixed 0..1 UV quad),
+so `data/dotfx/grid.png` is a pre-tiled 128×96 PNG baked by `png2tpl.py`. Build:
+```sh
+python3 tools/bnrtool.py unpack data/binary/rom_banner.bnr /tmp/rbdmg
+python3 tools/rom_icon_build.py /tmp/rbdmg dmg        # bakes data/dotfx/grid.png in
+python3 tools/bnrtool.py repack /tmp/rbdmg data/binary/rom_banner_dmg.bnr
+```

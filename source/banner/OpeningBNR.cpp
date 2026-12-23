@@ -611,8 +611,8 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		const char *variant = NULL;
 		if (strcasecmp(sys->effect, "tv") == 0)
 			variant = "rom_banner_tv.bnr";
-		// future families, e.g. dot-matrix:
-		// else if (strcasecmp(sys->effect, "dmg") == 0) variant = "rom_banner_dmg.bnr";
+		else if (strcasecmp(sys->effect, "dmg") == 0)
+			variant = "rom_banner_dmg.bnr";
 		if (variant && Resources::GetFileSize(variant) > 0)
 			bnrFile = variant;
 	}
@@ -630,11 +630,21 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	u32 previewSize = 0;
 	LoadROMPreviewPng(header, sys, &preview, &previewSize, Settings.RomImageType);
 
+	// Screenshot/Title fill their panes by CROPPING to the pane aspect (object-fit:
+	// cover), so wide (e.g. GBA) or tall art fills the tile without distortion
+	// instead of stretching. Both panes are the full 128x96 tile.
+	float shotAspect = newBanner->GetIconPaneAspect("P_Screenshot");
+	if (shotAspect <= 0.0f)
+		shotAspect = 128.0f / 96.0f;
+	float titleAspect = newBanner->GetIconPaneAspect("P_Title");
+	if (titleAspect <= 0.0f)
+		titleAspect = 128.0f / 96.0f;
+
 	// 1) Screenshot layer: preview, else the default screen.
 	if (preview)
-		newBanner->SetIconPngImage("Screenshot.tpl", preview, previewSize);
+		newBanner->SetIconPngImageCropped("Screenshot.tpl", preview, previewSize, shotAspect);
 	else
-		newBanner->SetIconPngImage("Screenshot.tpl", deflt, defltSize);
+		newBanner->SetIconPngImageCropped("Screenshot.tpl", deflt, defltSize, shotAspect);
 
 	// 2) Title-screen layer: titles/<title>.png, else the screenshot, else default.
 	u8 *titlePng = NULL;
@@ -643,13 +653,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		titlePng = LoadRomArtPng(header, art->title, &titleSize);
 	if (titlePng)
 	{
-		newBanner->SetIconPngImage("Title.tpl", titlePng, titleSize);
+		newBanner->SetIconPngImageCropped("Title.tpl", titlePng, titleSize, titleAspect);
 		free(titlePng);
 	}
 	else if (preview)
-		newBanner->SetIconPngImage("Title.tpl", preview, previewSize);
+		newBanner->SetIconPngImageCropped("Title.tpl", preview, previewSize, titleAspect);
 	else
-		newBanner->SetIconPngImage("Title.tpl", deflt, defltSize);
+		newBanner->SetIconPngImageCropped("Title.tpl", deflt, defltSize, titleAspect);
 
 	if (preview)
 		free(preview);

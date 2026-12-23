@@ -143,6 +143,20 @@ GRADIENT_SCROLL = 1.0      # full texture-heights scrolled over the loop (seamle
 # entry: texture name -> (png under the art dir, GX format, wrap_s, wrap_t). The
 # gradient wraps so its RLTS scroll tiles seamlessly.
 TVFX_ART_DIR = "data/tvfx"
+
+# --- Dot-matrix effect variant ("dmg") ----------------------------------------
+# A single baked grid layer (P_Grid) that fills the whole icon tile, sitting in
+# z-order between the screenshot/title and the logo/console (same slot as the TV
+# effect). First step: a full-screen dot-matrix/LCD grid overlay. The art is a
+# pre-tiled full-tile PNG (generic to the family), so it is BAKED like the TV art
+# rather than filled per-ROM. (There is no out-of-the-box static tiling knob -- the
+# icon panes use a fixed 0..1 UV quad -- so the grid PNG is authored full-tile.)
+DOTFX_ART_DIR = "data/dotfx"
+GRID_TEX   = "Grid.tpl"
+GRID_PANE  = "P_Grid"
+GRID_GEO   = ((0, 0, 0), (1.0, 1.0), (128, 96))   # fills the tile
+GRID_ALPHA = 41           # 16% of 255 -- subtle overlay so the game art reads through
+
 EFFECT_ART = {
     "Noise0.tpl":   ("tv_noise_0.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
     "Noise1.tpl":   ("tv_noise_1.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
@@ -150,11 +164,16 @@ EFFECT_ART = {
     "Noise3.tpl":   ("tv_noise_3.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
     "Vignette.tpl": ("tv_vignette.png", png2tpl.RGBA8, png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
     "Gradient.tpl": ("tv_gradient.png", png2tpl.I8,    png2tpl.GX_REPEAT, png2tpl.GX_REPEAT),
+    "Grid.tpl":     ("grid.png",       png2tpl.RGBA8, png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
 }
 
 
 def variant_texs(variant):
-    return TEXS + NOISE_TEXS + [VIGNETTE_TEX, GRADIENT_TEX] if variant == "tv" else TEXS
+    if variant == "tv":
+        return TEXS + NOISE_TEXS + [VIGNETTE_TEX, GRADIENT_TEX]
+    if variant == "dmg":
+        return TEXS + [GRID_TEX]
+    return TEXS
 
 
 def variant_pics(variant):
@@ -162,6 +181,9 @@ def variant_pics(variant):
     if variant == "tv":
         return ["P_Background", "P_Title", "P_Screenshot",
                 EFFECT_PANE, GRADIENT_PANE, VIGNETTE_PANE, "P_Console", "P_Gamelogo"]
+    if variant == "dmg":
+        return ["P_Background", "P_Title", "P_Screenshot",
+                GRID_PANE, "P_Console", "P_Gamelogo"]
     return list(PANES)
 
 
@@ -408,6 +430,13 @@ def build_anim(variant="base"):
                      is_material=True))
         palette_names = NOISE_TEXS
 
+    if variant == "dmg":
+        # Dot-matrix grid: a static baked overlay held at a constant alpha for the
+        # whole loop (no motion yet -- first step is just the full-screen grid).
+        anims.append(brlan.Animator(GRID_PANE,
+                     [brlan.Tag(brlan.RLVC, [alpha_channel(
+                      [(0, GRID_ALPHA), (T_LOOP, GRID_ALPHA)])])]))
+
     return brlan.build(T_LOOP, anims, loop=True, palette_names=palette_names)
 
 
@@ -457,11 +486,20 @@ def build_brlyt(src_raw, txt_tpl, text_mat, variant="base"):
         pic_specs.insert(3, (EFFECT_PANE, eff_mat_index))
         pic_specs.insert(4, (GRADIENT_PANE, grad_mat_index))
         pic_specs.insert(5, (VIGNETTE_PANE, vig_mat_index))
+    if variant == "dmg":
+        # One baked grid texture (index 5) + its material (texmap -> Grid), inserted
+        # over the screenshot and under the logo/console. Base indices stay unchanged.
+        grid_tex = len(TEXS)                              # 5
+        texs += [GRID_TEX]
+        grid_mat_index = len(materials)                   # 6 (after 5 image + 1 text)
+        materials.append(make_material(mat_tpl, GRID_PANE, grid_tex))
+        pic_specs.insert(3, (GRID_PANE, grid_mat_index))
 
     geo = dict(GEO)
     geo[EFFECT_PANE] = EFFECT_GEO
     geo[VIGNETTE_PANE] = VIGNETTE_GEO
     geo[GRADIENT_PANE] = GRADIENT_GEO
+    geo[GRID_PANE] = GRID_GEO
     pics = [make_pic(pic_tpl, nm, mi, geo[nm]) for nm, mi in pic_specs]
     txts = [make_txt(txt_tpl, name, TEXT_GEO[name], text_mat_index, 0, TEXT_FONTSIZE[name])
             for name in TEXT_PANES]
@@ -497,7 +535,8 @@ def validate(brlyt, brlan_raw, variant="base"):
     # effect material (texmap=1 -> first noise texture) for tv].
     mat1 = find(secs, b"mat1")
     mnum, moff = struct.unpack_from(">HH", mat1, 8)
-    assert mnum == (9 if variant == "tv" else 6), ("material count", mnum)
+    exp_mnum = {"tv": 9, "dmg": 7}.get(variant, 6)
+    assert mnum == exp_mnum, ("material count", mnum)
     for i in range(n_img):
         mo = struct.unpack_from(">I", mat1, 12 + moff + i * 4)[0]
         assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1  # texture_map == 1
@@ -514,6 +553,11 @@ def validate(brlyt, brlan_raw, variant="base"):
             assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1, "%s material texmap!=1" % label
             ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]
             assert ti == exp_ti, ("%s material -> tex %d" % (label, ti))
+    if variant == "dmg":
+        mo = struct.unpack_from(">I", mat1, 12 + moff + 6 * 4)[0]      # grid material
+        assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1, "grid material texmap!=1"
+        ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]
+        assert ti == len(TEXS), ("grid material -> tex %d" % ti)
     # font list binds the system font
     fnl1 = find(secs, b"fnl1")
     fnum, foff = struct.unpack_from(">HH", fnl1, 8)
@@ -544,7 +588,7 @@ def validate(brlyt, brlan_raw, variant="base"):
 
 def main():
     argv = sys.argv[1:]
-    art_dir = TVFX_ART_DIR
+    art_dir = None
     if "--art-dir" in argv:
         art_dir = argv[argv.index("--art-dir") + 1]
     args = [a for a in argv if not a.startswith("-") and a != art_dir]
@@ -552,8 +596,10 @@ def main():
         print(__doc__); sys.exit(1)
     root = args[0]
     variant = args[1] if len(args) == 2 else "base"
-    if variant not in ("base", "tv"):
-        print("unknown variant %r (expected base|tv)" % variant); sys.exit(1)
+    if variant not in ("base", "tv", "dmg"):
+        print("unknown variant %r (expected base|tv|dmg)" % variant); sys.exit(1)
+    if art_dir is None:                              # default art dir follows the variant
+        art_dir = DOTFX_ART_DIR if variant == "dmg" else TVFX_ART_DIR
     blyt_dir = os.path.join(root, "icon", "arc", "blyt")
     anim_dir = os.path.join(root, "icon", "arc", "anim")
     timg_dir = os.path.join(root, "icon", "arc", "timg")

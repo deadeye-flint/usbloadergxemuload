@@ -217,6 +217,83 @@ void CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u
 	}
 }
 
+u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height)
+{
+	if(!img)
+		return NULL;
+
+	gdImagePtr gdImg = gdImageCreateFromPngPtr(imgSize, (u8 *)img);
+	if(!gdImg)
+		return NULL;
+
+	int w = gdImageSX(gdImg);
+	int h = gdImageSY(gdImg);
+	if(w <= 0 || h <= 0 || targetAspect <= 0.0f)
+	{
+		gdImageDestroy(gdImg);
+		return NULL;
+	}
+
+	// Crop a centred region whose aspect matches the pane, so the image fills the
+	// pane (which stretches 0..1) without distortion; the overflow on the long
+	// dimension is cropped off (cf. CSS object-fit: cover).
+	float srcAspect = (float)w / (float)h;
+	int cw = w, ch = h, sx = 0, sy = 0;
+	if(srcAspect > targetAspect)        // too wide -> crop left/right
+	{
+		cw = (int)((float)h * targetAspect + 0.5f);
+		if(cw < 1) cw = 1;
+		if(cw > w) cw = w;
+		sx = (w - cw) / 2;
+	}
+	else if(srcAspect < targetAspect)   // too tall -> crop top/bottom
+	{
+		ch = (int)((float)w / targetAspect + 0.5f);
+		if(ch < 1) ch = 1;
+		if(ch > h) ch = h;
+		sy = (h - ch) / 2;
+	}
+
+	if(cw == w && ch == h)
+	{
+		// already matches the pane aspect, no crop needed
+		u8 *texture = GDImageToRGBA8(&gdImg, width, height);
+		gdImageDestroy(gdImg);
+		return texture;
+	}
+
+	gdImagePtr canvas = gdImageCreateTrueColor(cw, ch);
+	if(!canvas)
+	{
+		gdImageDestroy(gdImg);
+		return NULL;
+	}
+	// copy source pixels (incl. alpha) verbatim into the crop canvas
+	gdImageAlphaBlending(canvas, 0);
+	gdImageSaveAlpha(canvas, 1);
+	gdImageCopy(canvas, gdImg, 0, 0, sx, sy, cw, ch);
+
+	gdImageDestroy(gdImg);
+
+	u8 *texture = GDImageToRGBA8(&canvas, width, height);
+	gdImageDestroy(canvas);
+	return texture;
+}
+
+void CustomBanner::SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect)
+{
+	int pngWidth;
+	int pngHeight;
+
+	u8 * texData = LoadTextureFromPngCropped(img, imgSize, targetAspect, &pngWidth, &pngHeight);
+
+	if(texData)
+	{
+		SetIconTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);
+		free(texData);
+	}
+}
+
 float CustomBanner::GetIconPaneAspect(const char *pane_name)
 {
 	if(!layout_icon || !pane_name)

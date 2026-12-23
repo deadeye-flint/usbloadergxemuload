@@ -35,6 +35,10 @@ public:
 	//! canvas of the given width:height aspect first, so a logo whose shape does
 	//! not match its (fixed) pane is centred and padded instead of stretched.
 	void SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect);
+	//! Like SetIconPngImage but crop the PNG to the given width:height aspect first
+	//! (centred), so the image fills its (fixed) pane with no distortion -- the
+	//! overflow on the long dimension is cropped (cf. CSS object-fit: cover).
+	void SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect);
 	//! width/height aspect of an icon-layout pane by name (0 if not found).
 	float GetIconPaneAspect(const char *pane_name);
 	void SetBannerTexture(const char *tex_name, const u8 *data, float width, float height, u8 fmt);
@@ -46,6 +50,7 @@ public:
 private:
 	u8 *LoadTextureFromPng(const u8 * img, u32 imgSize, int *width, int *height);
 	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height);
+	u8 *LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height);
 	// text_list now lives in Banner so it swaps with the layouts (see Banner::swap).
 };
 

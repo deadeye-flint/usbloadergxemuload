@@ -23,6 +23,7 @@
 #   effect         Optional. Channel-icon effect family for this system:
 #                    tv   — CRT look (flickering static + scrolling gradient +
 #                           vignette) baked into the icon animation.
+#                    dmg  — dot-matrix/LCD grid overlay baked into the icon.
 #                  Omit (or anything unknown) for the plain base animation.
 #
 # Notes:
@@ -51,7 +52,8 @@ effect         = tv
 dol            = sd:/apps/vbagx/boot.dol
 roms           = usb:/roms/gba/
 cover_fallback = sd:/apps/usbloader_gx/images/roms/gba.png
-# handheld — leave effect unset (future dot-matrix family)
+# handheld — dot-matrix/LCD grid overlay
+effect         = dmg
 
 [genesis]
 dol            = sd:/apps/genplus/boot.dol
