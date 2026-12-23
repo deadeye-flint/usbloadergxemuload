@@ -118,8 +118,45 @@ is `gcwii/main.c` in ekeeke's repository: argv[1] = directory, argv[2] = filenam
 ### Behaviour when autobooted (all three)
 
 - The in-game menu shows **Exit** (returns to the loader) instead of **Main Menu**.
-- `Load Device` / `Save Device` are set to the drive in argv[1] and saved to `settings.xml`.
+- `Load Device` **and** `Save Device` are set to the drive in argv[1] and saved to `settings.xml`.
 - If the ROM cannot be loaded, the emulator opens normally with its file browser.
+
+#### Why `saveDevice` always follows the ROM drive (and why we can't change it)
+
+This is emulator-side and intentional, not a loader bug. Traced in the GX
+sources (`fceugx/source/fceugx.cpp`, `snes9xgx/source/snes9xgx.cpp`): when
+`argc > 2`, the autoboot block runs
+
+```c
+LoadPrefs();                                   // loads the existing settings.xml
+if      (strncmp(argv[1], "sd",  2) == 0) { saveDevice = loadDevice = DEVICE_SD;  }
+else if (strncmp(argv[1], "usb", 3) == 0) { saveDevice = loadDevice = DEVICE_USB; }
+SavePrefs();                                   // writes it straight back
+AutoloadGame(argv[1], argv[2]);
+```
+
+So on every ROM launch the emulator **welds save-device to load-device** (the
+ROM's drive) and persists it. ROMs on USB ⇒ `saveDevice = 2` (USB), even if the
+user wanted saves on SD. The GX emulators simply don't support a split
+USB-load / SD-save when a frontend autoboots them.
+
+There is **no loader-side workaround**: `AutoloadGame` → `StripDevice` returns
+`nullptr` for any device-less path (which blanks `loadFolder`), so a device
+prefix is mandatory for autoload — and the only Wii prefixes (`sd:`/`usb:`) are
+exactly what the `strncmp` override catches. Any argv[1] that successfully
+autoloads necessarily triggers the overwrite. Post-launch rewriting the file is
+also pointless: the save device is chosen in memory *before* the game runs, so
+that session's autosave/SRAM already goes to the ROM drive, and the next launch
+overwrites the file again.
+
+**Consequence / accepted trade-off:** `saveDevice` is therefore *stable* at the
+ROM drive, not flip-flopping. Our artwork lookup (`source/settings/RomArtPaths.cpp`,
+which reads `saveDevice` to resolve `covers/ screenshots/ artwork/`) correctly
+follows it to where the emulator actually stored the art. The project accepts
+that ROMs, saves, and emulator art all live together on one drive (USB). Pinning
+art elsewhere via `roms.conf art_path` would point at empty folders, since the
+emulator writes art to the save device. See the memory note
+`emulator-savedevice-override` for the full trace.
 
 ## Path splitting helper
 

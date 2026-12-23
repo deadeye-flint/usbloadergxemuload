@@ -63,7 +63,11 @@ artwork, logo, title}` (one parse per system). Order:
 1. **`{dir(dol)}/settings.xml`** (pugixml): read `coverFolder`,
    `screenshotsFolder`, `artworkFolder` (relative), made absolute against the
    device in **`saveDevice`** (`1`→`sd:`, `2`→`usb1:`). `loadDevice`/`loadFolder`
-   are ignored (unstable; ROM location is the `roms` key).
+   are ignored (unstable; ROM location is the `roms` key). Note `saveDevice`
+   tracks the ROM drive because the emulator welds save-device to load-device on
+   autoboot — this is stable and intentional, so following it here resolves to
+   where the emulator actually stored the art. See `docs/LAUNCH.md` →
+   "Why `saveDevice` always follows the ROM drive".
 2. else **`art_path`** (`roms.conf`) with conventional `covers/ screenshots/
    artwork/` subfolders.
 3. `logo` and `title` are **not** in settings.xml → derived as siblings of the
