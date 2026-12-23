@@ -13,6 +13,7 @@ usbloadergx/       — the actual USB Loader GX source
   Makefile
   Dockerfile       — devkitPPC build environment
 docs/              — project notes (this session's work)
+  pre-fork-architecture-docs/ — frozen baseline docs of the original code (edit only w/ validation + warning)
 tools/             — small helper programs (argv-test DOL goes here)
 ```
 
@@ -27,6 +28,27 @@ See [docs/BUILD.md](docs/BUILD.md) for full details and native/CI alternatives.
 - [docs/SETTINGS.md](docs/SETTINGS.md) — config files, CSettings fields, planned new fields
 - [docs/HOOKS.md](docs/HOOKS.md) — exact files and locations to modify in Phase 3
 - [docs/DEBUGGING.md](docs/DEBUGGING.md) — on-device logging (`sd:/debug.txt`) and ROM launcher log points
+
+## Pre-fork architecture docs (FROZEN — do NOT modify)
+`docs/pre-fork-architecture-docs/` documents the **original** USB Loader GX architecture as it
+existed on the `enhanced` branch at commit `e25c4f35` (Rev 1283), **before** any ROM-launcher
+additions. It is a reference baseline for judging whether this fork follows the original design
+philosophy.
+
+**Treat these files as frozen.** They are a point-in-time snapshot; freely editing them destroys
+their value as a "before" reference. Only edit them when the change has been validated against
+the actual pre-fork code (`enhanced` @ `e25c4f35`) **and** after a clear warning to the user. (The
+`docs/*.md` at the top level — ARCHITECTURE.md, HOOKS.md, etc. — are this fork's own living notes
+and remain freely editable; the `pre-fork-architecture-docs/` subfolder is the only frozen set.)
+
+Contents:
+- `README.md` — index + provenance (exact commit)
+- `ARCHITECTURE.md` — layering, boot flow, threading model, conventions, directory map
+- `GUI_FRAMEWORK.md` — libwiigui element tree, GUI-thread contract, Resources/themes
+- `GAME_MODEL.md` — `discHdr`, `GameList`, the `TYPE_`/`MODE_`/`DISP_` enums, source modules
+- `SETTINGS_AND_STARTUP.md` — `CSettings`, config-file idiom, `StartUpProcess` sequence
+- `BROWSE_AND_LAUNCH.md` — `OpenClickedGame`, `GameBooter::BootGame`, `BootHomebrew` argv, covers
+- `DESIGN_PHILOSOPHY.md` — distilled principles + a checklist to review the ROM launcher against
 
 ## Current phase
 **Phase 3 — implement** (core complete; polish/iteration remaining).
