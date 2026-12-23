@@ -12,7 +12,7 @@ aligned offset; bnrtool 32-aligns every archive member, so the absolute address
 stays aligned for GX.
 
 Exports (used by rom_icon_build.py): decode_png, build_tpl, I8, RGBA8, and the
-tiled encoders. Run directly for a round-trip self-test over data/tvfx.
+tiled encoders. Run directly for a round-trip self-test over assets-src/tvfx.
 """
 import sys, os, struct, zlib
 
@@ -155,7 +155,7 @@ def png_to_tpl(path, fmt, wrap_s=GX_CLAMP, wrap_t=GX_CLAMP):
 
 
 def _selftest():
-    d = "data/tvfx"
+    d = "assets-src/tvfx"
     cases = [("tv_noise_0.png", I8), ("tv_vignette.png", RGBA8), ("tv_gradient.png", I8)]
     for name, fmt in cases:
         path = os.path.join(d, name)

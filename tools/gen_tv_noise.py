@@ -8,7 +8,7 @@ effect layer's own alpha/blend decides how strongly it reads over the screenshot
 
 Usage:
     gen_tv_noise.py [out_dir] [--frames N] [--size WxH] [--contrast C] [--seed S]
-        out_dir     default data/tvfx (the versioned TV-effect art folder)
+        out_dir     default assets-src/tvfx (the versioned TV-effect art folder)
         --frames    default 4
         --size      default 128x96 (the icon tile)
         --contrast  0..1, 0 = full greyscale range, 1 = pure black/white (default 0.35)
@@ -51,7 +51,7 @@ def frame(w, h, contrast, seed):
 
 def main():
     args = sys.argv[1:]
-    out_dir = "data/tvfx"
+    out_dir = "assets-src/tvfx"
     frames, w, h, contrast, seed = 4, 128, 96, 0.35, 1
     i = 0
     while i < len(args):

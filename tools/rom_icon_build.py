@@ -142,7 +142,7 @@ GRADIENT_SCROLL = 1.0      # full texture-heights scrolled over the loop (seamle
 # .bnr as real TPLs rather than filled at runtime like the per-ROM layers. Each
 # entry: texture name -> (png under the art dir, GX format, wrap_s, wrap_t). The
 # gradient wraps so its RLTS scroll tiles seamlessly.
-TVFX_ART_DIR = "data/tvfx"
+TVFX_ART_DIR = "assets-src/tvfx"
 
 # --- Dot-matrix effect variant ("dmg") ----------------------------------------
 # A single baked grid layer (P_Grid) that fills the whole icon tile, sitting in
@@ -151,7 +151,7 @@ TVFX_ART_DIR = "data/tvfx"
 # pre-tiled full-tile PNG (generic to the family), so it is BAKED like the TV art
 # rather than filled per-ROM. (There is no out-of-the-box static tiling knob -- the
 # icon panes use a fixed 0..1 UV quad -- so the grid PNG is authored full-tile.)
-DOTFX_ART_DIR = "data/dotfx"
+DOTFX_ART_DIR = "assets-src/dotfx"
 GRID_TEX   = "Grid.tpl"
 GRID_PANE  = "P_Grid"
 GRID_GEO   = ((0, 0, 0), (1.0, 1.0), (128, 96))   # fills the tile

@@ -6,7 +6,7 @@ effect's `P_Effect` / `P_Vignette` / `P_Gradient` panes display.
 
 **This folder is intentionally NOT embedded in the DOL.** `filelist.sh` only
 sweeps `data/images`, `data/fonts`, `data/sounds`, `data/binary` (maxdepth 1), so
-nothing under `data/tvfx/` is compiled into the build. These are kept here only to
+nothing under `assets-src/tvfx/` is compiled into the build. These are kept here only to
 version the art and to feed the offline preview. On-device wiring (embedding these
 as resources and filling the `.bnr` textures at runtime, like the other icon
 layers) is a separate, not-yet-done step — see `docs/ROM_ARTWORK.md`.
@@ -21,7 +21,7 @@ layers) is a separate, not-yet-done step — see `docs/ROM_ARTWORK.md`.
 
 ```sh
 # regenerate the noise frames (deterministic; overwrites in place)
-python3 tools/gen_tv_noise.py data/tvfx
+python3 tools/gen_tv_noise.py assets-src/tvfx
 
 # build the TV-variant .bnr (placeholder TPLs; art is swapped in at runtime)
 python3 tools/bnrtool.py unpack data/binary/rom_banner.bnr /tmp/rbtv
@@ -29,5 +29,5 @@ python3 tools/rom_icon_build.py /tmp/rbtv tv
 python3 tools/bnrtool.py repack /tmp/rbtv data/binary/rom_banner_tv.bnr
 
 # offline preview with these assets baked into the HTML
-python3 tools/bnr_preview.py data/binary/rom_banner_tv.bnr --tex-dir data/tvfx
+python3 tools/bnr_preview.py data/binary/rom_banner_tv.bnr --tex-dir assets-src/tvfx
 ```

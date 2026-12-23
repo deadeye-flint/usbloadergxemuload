@@ -12,7 +12,7 @@ texture tiles cleanly under the REPEAT wrap the scroll uses.
 
 Usage:
     gen_shimmer.py [out.png] [--size WxH] [--sigma S] [--peak A] [--sat S] [--val V]
-        out.png     default data/dotfx/shimmer.png
+        out.png     default assets-src/dotfx/shimmer.png
         --size      default 128x96 (the icon tile)
         --sigma     band half-width as a fraction of height (default 0.08)
         --peak      peak alpha 0..255 at the band centre (default 255)
@@ -64,7 +64,7 @@ def band(w, h, sigma, peak, sat, val):
 
 def main():
     args = sys.argv[1:]
-    out = "data/dotfx/shimmer.png"
+    out = "assets-src/dotfx/shimmer.png"
     w, h, sigma, peak, sat, val = 128, 96, 0.08, 255, 1.0, 1.0
     i = 0
     while i < len(args):
