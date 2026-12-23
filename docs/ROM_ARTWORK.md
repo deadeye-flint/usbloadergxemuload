@@ -97,8 +97,10 @@ finds the U8 magic) and **raw-copies** uncompressed members — so we need an LZ
 | `bnrtool.py unpack/repack` | `.bnr` ↔ tree. Writes `manifest.json` listing inner files per member. |
 | `rom_icon_build.py <dir>` | **Icon**: rewrites the `icon` member (5 panes/materials/textures + `icon.brlan`), updates `manifest.json`, self-validates by re-parsing like `Layout::Load`. Owns the animated icon. |
 | `rom_banner_layout.py` | **Banner**: `dump` geometry; edit `banner.brlyt` pane geometry/visibility/z-order (`set_geo`, `reorder`) in `rom_banner()`. Its `rom_icon()` is superseded by `rom_icon_build.py`. |
-| `brlan.py dump/selftest` | RLAN (`.brlan`) encoder + dumper (used by `rom_icon_build.py`). Byte layout mirrors `Animator.cpp`; round-trips stock brlans byte-exact. |
-| `bnr_preview.py <in.bnr>` | **Offline preview**: emits a standalone HTML page that replays the icon animation on a canvas (timing/geometry/crossfades/logo pop), without a Wii. See below. |
+| `brlan.py dump/selftest` | RLAN (`.brlan`) encoder + dumper (used by `rom_icon_build.py`). Byte layout mirrors `Animator.cpp`; round-trips stock brlans byte-exact. Supports RLTP + its palette-name table (for the flip-book, §10). |
+| `bnr_preview.py <in.bnr>` | **Offline preview**: standalone HTML replaying the icon animation on a canvas (timing/geometry/crossfades/pop, RLTP flip-book, RLTS scroll). Decodes baked TPLs from the `.bnr`; output defaults to `$TMPDIR`. See below. |
+| `png2tpl.py` | PNG → GX TPL encoder (I8 / RGBA8). Used by `rom_icon_build.py` to **bake** generic effect art into the `.bnr` (§10). Has a round-trip self-test. |
+| `gen_tv_noise.py` | Generates the logo-free TV-static frames into `data/tvfx` (§10). Deterministic. |
 
 **Regenerate the shipped `data/binary/rom_banner.bnr`** (icon rebuild keeps the
 banner member untouched):
@@ -133,9 +135,9 @@ with keyframe markers, region, zoom, per-layer show/hide, and drag-a-PNG onto a
 layer to preview real art; dropped images and hidden-layer state persist in
 `localStorage` (scoped per `.bnr`).
 
-**What it does not do:** decode the placeholder TPLs (real art is swapped in at
-runtime — hence the drag-in), verify fonts / on-device text positioning, or the
-1.3× scissor clip (§9). Those still need a Wii.
+**What it does not do:** decode the *placeholder* per-ROM TPLs (real art is swapped
+in at runtime — hence the drag-in; baked effect TPLs §10 **are** decoded), verify
+fonts / on-device text positioning, or the per-tile scissor clip. Those need a Wii.
 
 ---
 
@@ -162,8 +164,9 @@ offset_to_first u16}` then name/offset tables measured from just past it.
 
 **Conventions:** origin 4 = centre; `T` = pane-centre offset from parent centre;
 **+x right, +y UP**; **z-order = section order** (later = on top). Canvas: icon
-**128×96**, banner **~608×456**. The grid **scissors each tile**, so icon content
-overflowing the tile (e.g. a 1.3× screenshot) is clipped cleanly.
+**128×96**, banner **~608×456**. The grid **scissors each tile**, so any icon
+content that overflows the tile (e.g. the logo's pop overshoot to 100% window) is
+clipped cleanly.
 
 ---
 
@@ -188,6 +191,7 @@ hermite (`data_type 2`) = `frame,value,slope` ×f32; step (`1`) =
 | `RLVC` (pane) | `0x10` | pane **alpha** (fade / crossfade) | hermite, value 0–255 |
 | `RLVI` (pane) | — | visibility toggle | step, `d2` = visible |
 | `RLTS` (material) | `0..4` = tx,ty,rot,sx,sy | texture scroll/scale | hermite |
+| `RLTP` (material) | texmap index | **texture-pattern** flip-book: `d2` indexes the brlan's palette-name list → that texture (`Material::Apply`) | step |
 
 **Loop:** `icon.brlan` is loaded as the **loop** animation into key-set 1 (loop
 `0..frame_count`); an optional `icon_Start.brlan`/`icon_In.brlan` loads into
@@ -304,8 +308,8 @@ cover views (§1) and the icon screenshot layer; the detail banner ignores it.
   fine). `make_pic` now rewrites all four corners `(0,0)(1,0)(0,1)(1,1)`
   explicitly — never trust the template's UVs. Fixed 2026-12-21.
 - **Not hardware-verified.** The icon brlyt/brlan validate against the loader's
-  own parse logic offline; on-screen timing, alpha blending, and the 1.3×
-  scissor clip need a Wii.
+  own parse logic offline; on-screen timing, alpha blending, the per-tile scissor
+  clip, and the baked-TPL GX tiling/alignment (§10) need a Wii.
 - **Logo alpha padding** assumes `gdImageCopy` preserves per-pixel alpha (true
   for truecolor PNGs). A *palette* PNG with transparency may show an opaque box;
   fix is `gdImagePaletteToTrueColor(gdImg)` after decode in
