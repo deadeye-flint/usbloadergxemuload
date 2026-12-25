@@ -45,6 +45,7 @@ distribution.
 #include "FileOperations/fileops.h"
 #include "wstring.hpp"
 #include "OpeningBNR.hpp"
+#include "gecko.h"
 
 BNRInstance *BNRInstance::instance = NULL;
 
@@ -517,11 +518,14 @@ CustomBanner *OpeningBNR::CreateGCIcon(const discHdr *header)
 //! how the Settings.RomImageType preference feeds the artwork (docs/ROM_ARTWORK.md
 //! §7). The art folders come from the emulator's settings.xml (or the art_path
 //! override). Caller must free() *buffer. Returns true and fills *buffer/*size.
-static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **buffer, u32 *size, int primaryType)
+//! If matchedPath is non-NULL (>=300 bytes) it receives the path that was loaded.
+static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **buffer, u32 *size, int primaryType, char *matchedPath = NULL)
 {
 	char path[300];
 	*buffer = NULL;
 	*size = 0;
+	if (matchedPath)
+		matchedPath[0] = '\0';
 
 	if (sys)
 	{
@@ -545,18 +549,13 @@ static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **
 			{
 				LoadFileToMem(path, buffer, size);
 				if (*buffer)
+				{
+					if (matchedPath)
+						snprintf(matchedPath, 300, "%s", path);
 					return true;
+				}
 			}
 		}
-	}
-
-	// per-ROM cover by filename: {ConfigPath}images/roms/{title}.png
-	snprintf(path, sizeof(path), "%simages/roms/%s.png", Settings.ConfigPath, header->title);
-	if (CheckFile(path))
-	{
-		LoadFileToMem(path, buffer, size);
-		if (*buffer)
-			return true;
 	}
 
 	return false;
@@ -574,10 +573,13 @@ static void SetIconSolid(CustomBanner *banner, const char *tex, u8 r, u8 g, u8 b
 }
 
 //! Load <folder><title>.png into a fresh buffer (caller frees), or NULL if the
-//! folder is unset / the file is missing.
-static u8 *LoadRomArtPng(const discHdr *header, const std::string &folder, u32 *size)
+//! folder is unset / the file is missing. If matchedPath is non-NULL (>=300 bytes)
+//! it receives the path that was loaded.
+static u8 *LoadRomArtPng(const discHdr *header, const std::string &folder, u32 *size, char *matchedPath = NULL)
 {
 	*size = 0;
+	if (matchedPath)
+		matchedPath[0] = '\0';
 	if (folder.empty())
 		return NULL;
 	char path[300];
@@ -585,6 +587,8 @@ static u8 *LoadRomArtPng(const discHdr *header, const std::string &folder, u32 *
 	u8 *data = NULL;
 	if (CheckFile(path))
 		LoadFileToMem(path, &data, size);
+	if (data && matchedPath)
+		snprintf(matchedPath, 300, "%s", path);
 	return data;
 }
 
@@ -620,7 +624,10 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	// title fallback, so load it once.
 	u8 *preview = NULL;
 	u32 previewSize = 0;
-	LoadROMPreviewPng(header, sys, &preview, &previewSize, Settings.RomImageType);
+	char dbgPreview[300] = "";
+	char dbgTitle[300] = "";
+	char dbgLogo[300] = "";
+	LoadROMPreviewPng(header, sys, &preview, &previewSize, Settings.RomImageType, dbgPreview);
 
 	// Screenshot/Title fill their panes by CROPPING to the pane aspect (object-fit:
 	// cover), so wide (e.g. GBA) or tall art fills the tile without distortion
@@ -642,7 +649,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	u8 *titlePng = NULL;
 	u32 titleSize = 0;
 	if (art)
-		titlePng = LoadRomArtPng(header, art->title, &titleSize);
+		titlePng = LoadRomArtPng(header, art->title, &titleSize, dbgTitle);
 	if (titlePng)
 	{
 		newBanner->SetIconPngImageCropped("Title.tpl", titlePng, titleSize, titleAspect);
@@ -661,7 +668,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	u8 *logoData = NULL;
 	u32 logoSize = 0;
 	if (art)
-		logoData = LoadRomArtPng(header, art->logo, &logoSize);
+		logoData = LoadRomArtPng(header, art->logo, &logoSize, dbgLogo);
 	if (logoData)
 	{
 		float logoAspect = newBanner->GetIconPaneAspect("P_Gamelogo");
@@ -700,6 +707,26 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 
 	// 5) Solid black backdrop, visible behind the logo + console in the final stage.
 	SetIconSolid(newBanner, "Background.tpl", 0, 0, 0);
+
+	// --- TEMP DIAGNOSTIC: log which file feeds each ROM channel-icon layer. The
+	//     "homebrew" picture on some ROMs must be a real PNG in one of these
+	//     folders; this shows exactly which layer + path per ROM. Remove once the
+	//     stray-artwork issue is understood.
+	const char *shotSrc  = dbgPreview[0] ? dbgPreview
+	                     : "(default channel_rom_default_screen.png)";
+	const char *titleSrc = dbgTitle[0] ? dbgTitle
+	                     : dbgPreview[0] ? "(preview reused)"
+	                     : "(default channel_rom_default_screen.png)";
+	bool hasIcon = sys && sys->icon[0] && CheckFile(sys->icon);
+	gprintf("ROMIcon[%s] sys=%s bnr=%s\n"
+	        "    screenshot: %s\n"
+	        "    title     : %s\n"
+	        "    logo      : %s\n"
+	        "    console   : %s\n",
+	        header->title, sys ? sys->name : "(none)", bnrFile,
+	        shotSrc, titleSrc,
+	        dbgLogo[0] ? dbgLogo : "(text game name)",
+	        hasIcon ? sys->icon : "(text console name)");
 
 	return newBanner;
 }

@@ -66,6 +66,35 @@ With file logging on, a session produces this trace (in order):
 | `InternalReadROMList: [name] found N ROM(s) in '<path>'` | per-system count (0 = dir opens but no files matched the extension filter) |
 | `InternalReadROMList: N ROM(s) total` | final count across all systems |
 
+### 2b. Channel-icon composition — `source/banner/OpeningBNR.cpp` (`CreateROMIcon`)
+
+Emitted once per ROM when its animated channel icon is composed for the banner-grid
+view (and the first time it scrolls into range). Shows the exact file chosen for each
+of the five icon layers, so a stray/unexpected picture (e.g. a "homebrew" image) can
+be traced to the precise folder and layer feeding it. One block per ROM:
+
+```
+ROMIcon[<romname>] sys=<system> bnr=<rom_banner*.bnr>
+    screenshot: <path>  | (default channel_rom_default_screen.png)
+    title     : <path>  | (preview reused) | (default channel_rom_default_screen.png)
+    logo      : <path>  | (text game name)
+    console   : <path from roms.conf 'icon'> | (text console name)
+```
+
+| Layer | Folder it reads (`RomArtPaths.cpp`) |
+|-------|-------------------------------------|
+| screenshot | emulator cover/artwork/screenshot folder, per `Settings.RomImageType` |
+| title | `…/titles/<romname>.png` (sibling of the cover folder) |
+| logo | `…/logos/<romname>.png` (sibling of the cover folder) |
+| console | the `icon = …` path in `roms.conf` (per-system, not per-ROM) |
+
+A path printed for a layer means a real file was found and drawn; a `(…)` note means
+it fell back. Whichever layer prints the offending path owns the picture you see.
+
+> **Temporary:** this block (and the capture plumbing in `CreateROMIcon` /
+> `LoadROMPreviewPng` / `LoadRomArtPng`) is a diagnostic — remove it once the
+> stray-artwork question is settled.
+
 ### 3. Launch — `source/homebrewboot/BootROM.cpp`
 
 | Message | Meaning |
