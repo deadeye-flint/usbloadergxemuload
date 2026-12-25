@@ -39,17 +39,7 @@ GuiImageData *LoadCoverImage(struct discHdr *header, bool Prefere3D, bool noCove
 			}
 		}
 
-		// 2. Per-ROM cover by filename: {ConfigPath}images/roms/{title}.png
-		if (!RomCover || !RomCover->GetImage())
-		{
-			delete RomCover;
-			RomCover = NULL;
-			snprintf(RomPath, sizeof(RomPath), "%simages/roms/%s.png", Settings.ConfigPath, header->title);
-			if (CheckFile(RomPath))
-				RomCover = new (std::nothrow) GuiImageData(RomPath);
-		}
-
-		// 3. Generic no-cover image (nocover.png / nocoverFlat.png), exactly as the
+		// 2. Generic no-cover image (nocover.png / nocoverFlat.png), exactly as the
 		//    Wii/GC modes do below. ROMs deliberately do not use a per-system cover
 		//    fallback here.
 		if (noCover && (!RomCover || !RomCover->GetImage()))

@@ -55,19 +55,19 @@ roms = usb:/roms/nes/
 A full documented example is at `docs/roms.conf.example`. The file is parsed once
 at startup (`StartUpProcess.cpp` → `RomConfig.Load(...)`) into a
 `std::vector<RomSystem>` (`CRomConfig`); no rebuild is needed to add an emulator.
-Per-ROM covers are read from a fixed `{ConfigPath}images/roms/{name}.png`.
+Per-ROM art is read only from the emulator's own cover/artwork/screenshot folders
+(discovered via its `settings.xml`); there is no loader-side cover folder.
 
-**Planned (end goal — not yet done):** make these paths user-configurable from the
-settings menu, backed by two new `CSettings` fields:
+**Planned (end goal — not yet done):** make the config path user-configurable from
+the settings menu, backed by one new `CSettings` field:
 
 ```cpp
 char ROMsConfigPath[150];   // path to roms.conf (emulator map)
-char ROMsCoversPath[100];   // dir for per-ROM cover PNGs
 ```
 
-with the usual `Save()` / `Load()` serialization and `SetDefault()` defaults
-(pointing at the current fixed locations). Until then the paths above are
-hardcoded.
+with the usual `Save()` / `Load()` serialization and `SetDefault()` default
+(pointing at the current fixed location). Until then the path above is hardcoded.
+(No cover-path field is needed — ROM art is read from the emulator's own folders.)
 
 ## Settings serialization pattern
 

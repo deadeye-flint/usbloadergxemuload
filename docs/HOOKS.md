@@ -209,17 +209,18 @@ int BootROM(struct discHdr *header)
 A ROM branch at the **top** of `LoadCoverImage()` returns early for
 `TYPE_GAME_ROM` (the GameTDB-ID lookup can't match a synthetic ROM id anyway).
 Lookup order:
-1. Per-ROM cover `{ConfigPath}images/roms/{title}.png` (title = filename without
-   extension, i.e. `header->title`)
-2. Generic `nocover.png` / `nocoverFlat.png` — same as the Wii/GC modes. ROMs
-   deliberately have no per-system cover fallback (the channel-icon view has its
-   own dedicated `channel_rom_default_screen.png`).
+1. Emulator art folder for `header->title`, selected by `Settings.RomImageType`
+   (cover / artwork / screenshot — see `RomArtPaths.cpp`, ROM_ARTWORK.md §7).
+2. Generic `nocover.png` / `nocoverFlat.png` — same as the Wii/GC modes (and the
+   3D box view substitutes `nocoverFull.png` via `BoxCover`). ROMs deliberately
+   have no per-system cover fallback (the channel-icon view has its own dedicated
+   `channel_rom_default_screen.png`).
 
-**Deviation:** the per-ROM cover folder is a fixed `{ConfigPath}images/roms/` for
-now (no `ROMsCoversPath` setting yet — see §7). All views (list, grid, carousel,
-banner grid, detail) render through `LoadCoverImage`, so covers appear everywhere.
-Likewise all views show the ROM name because `GameTitles.GetTitle(discHdr*)` falls
-back to `header->title` for ids not in GameTDB.
+ROM art comes only from the emulator's own folders (discovered via its
+`settings.xml`); there is **no** loader-side per-ROM cover folder. All views (list,
+grid, carousel, banner grid, detail) render through `LoadCoverImage`, so covers
+appear everywhere. Likewise all views show the ROM name because
+`GameTitles.GetTitle(discHdr*)` falls back to `header->title` for ids not in GameTDB.
 
 ---
 
@@ -237,10 +238,10 @@ gprintf("\tLoading ROM config...%s\n", RomConfig.Load(romsConfPath) ? "done" : "
 lives at e.g. `sd:/apps/usbloader_gx/roms.conf`. A missing file is harmless
 (`Load()` returns false, `RomConfig` stays empty — no ROMs listed, app still boots).
 
-**Deviation from original sketch:** the planned `CSettings` fields
-(`ROMsConfigPath`, `ROMsCoversPath`) were **not** added yet — the path is hardcoded
-to keep v1 simple. The per-ROM cover folder is likewise fixed at
-`{ConfigPath}images/roms/` (see §6).
+**Deviation from original sketch:** the planned `CSettings` field `ROMsConfigPath`
+was **not** added yet — the path is hardcoded to keep v1 simple. (The once-planned
+`ROMsCoversPath` is dropped entirely: ROM art is read straight from the emulator's
+own folders, not a loader cover folder — see §6.)
 
 **End goal (not yet done):** make the config path (and cover path) configurable
 from the in-app settings menu, persisted via `CSettings` `Save()`/`Load()` with
@@ -340,7 +341,7 @@ whole-database downloads that never iterate per game id:
 | `menu/GameBrowseMenu.cpp` | region label suppressed for `TYPE_GAME_ROM` (synthetic ID has no region substructure) | ✅ done |
 | `StartUpProcess.cpp` | `RomConfig.Load("{ConfigPath}roms.conf")` at startup (fixed path) | ✅ done |
 | `usbloader/GetMissingGameFiles.cpp` | skip `TYPE_GAME_ROM` so ROM ids aren't queued for GameTDB cover/disc/banner downloads (§9) | ✅ done |
-| `settings/CSettings.h/cpp` | configurable `ROMsConfigPath` / `ROMsCoversPath` + settings-menu UI | ⬜ pending (end goal) |
+| `settings/CSettings.h/cpp` | configurable `ROMsConfigPath` + settings-menu UI | ⬜ pending (end goal) |
 | `Makefile` | `source/settings`, `source/usbloader`, `source/homebrewboot` already in `SOURCES`; new `.cpp` files auto-compiled via `wildcard`, no edit needed | ✅ n/a |
 
 Example config committed at `docs/roms.conf.example`.
