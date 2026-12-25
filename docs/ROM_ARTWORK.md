@@ -418,6 +418,21 @@ identical** to ArtFetcher GX (`../artfetchergx/source/cover.cpp`) so both tools
 produce the same ID for a ROM — do not change one without the other. Self-test
 vectors: `0x00000000 → "aaaaaa"`, `0xFFFFFFFF → "eQPpmd"`.
 
+**Collisions & limits.** This replaced the previous scheme (`"%c%c%04X"` = 2-char
+system prefix + a **16-bit** FNV hash of the *filename*), whose 64 K slots per
+system collided routinely (~50% odds by ~300 ROMs in one system) and whose state
+followed the filename, not the content. The CRC ID is content-addressed, so a
+rename keeps a ROM's stats and a true duplicate correctly shares them. The base-62
+encoding adds no collisions of its own (62⁶ > 2³², lossless), so two IDs collide
+**iff their CRC32s are equal**. CRC32 is 32-bit, so this is not a hard uniqueness
+guarantee — residual distinct-ROM collisions are birthday-bounded at ≈ N²/2³³
+(~0.01% at 1 K ROMs, ~1.2% at 10 K), i.e. negligible for real libraries but not
+zero. **Accepted edge case:** `RomComputeCRC` returns `0xFFFFFFFF` on a read
+failure (→ id `"eQPpmd"`) and `0` for an empty file (→ `"aaaaaa"`), so multiple
+unreadable/empty ROMs would share state; left as-is deliberately (hardening it
+would mean a filename fallback or a wider hash, the latter breaking ArtFetcher
+parity — only change both tools together).
+
 **Sidecar XML.** Metadata lives next to each ROM as `<rom basename>.xml` (a
 single-`<game>` GameTDB/wiitdb-shaped node: `<id>`, `<crc>`, `<locale lang="EN">`
 `<title>`/`<synopsis>`, `<developer>`, `<publisher>`, `<date>`, `<genre>`,
