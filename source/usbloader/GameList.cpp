@@ -33,6 +33,9 @@
 #include "settings/newtitles.h"
 #include "settings/CSettings.h"
 #include "settings/CRomConfig.h"
+#include "usbloader/RomID.h"
+#include "prompts/ProgressWindow.h"
+#include "language/gettext.h"
 #include "settings/CGameSettings.h"
 #include "settings/CGameStatistics.h"
 #include "settings/GameTitles.h"
@@ -219,10 +222,6 @@ void GameList::InternalReadROMList()
 			continue;
 		}
 
-		// 2-char uppercase system prefix for synthetic IDs (e.g. "SN")
-		char p0 = sys->name[0] ? toupper((int)sys->name[0]) : 'R';
-		char p1 = sys->name[1] ? toupper((int)sys->name[1]) : 'M';
-
 		// roms_path may or may not end with a slash
 		size_t len = strlen(sys->roms_path);
 		const char *sep = (len > 0 && sys->roms_path[len - 1] == '/') ? "" : "/";
@@ -258,16 +257,9 @@ void GameList::InternalReadROMList()
 				*dot = '\0';
 			snprintf(header.title, sizeof(header.title), "%s", title);
 
-			// Synthetic 6-byte ID: 2-char system prefix + 16-bit FNV-1a hash of
-			// the title. Deterministic (not enumeration-order dependent) so the
-			// GameStatistics entries keyed by ID — play count and favorite/star
-			// rank — persist across sessions. id[6] is not null-terminated.
-			u32 hash = 2166136261u;
-			for (const char *c = title; *c; ++c)
-				hash = (hash ^ (u8)*c) * 16777619u;
-			char tag[8];
-			snprintf(tag, sizeof(tag), "%c%c%04X", p0, p1, (unsigned int)(hash & 0xFFFF));
-			memcpy(header.id, tag, 6);
+			// The 6-byte ID is a CRC32-derived base-62 code resolved below (from
+			// the ROM's content, via its sidecar XML). It keys per-game state —
+			// play count, favorite/star rank — so it must be content-stable.
 
 			// Full path to the ROM file lives directly in the header
 			snprintf(header.path, sizeof(header.path), "%s%s%s", sys->roms_path, sep, name);
@@ -282,7 +274,45 @@ void GameList::InternalReadROMList()
 		        sys->name, (unsigned int)systemCount, sys->roms_path);
 	}
 
-	gprintf("InternalReadROMList: %u ROM(s) total\n", (unsigned int)RomHeaderList.size());
+	// Resolve each ROM's content-addressed game ID. ROMs that already have a
+	// sidecar XML (written by a previous boot or by ArtFetcher) are cheap — we
+	// just read <id>. ROMs lacking one must be hashed (a 32MB GBA ROM is ~1-2s
+	// off USB/SD), so pre-count them and drive a progress bar over that subset.
+	u32 toHash = 0;
+	for (u32 i = 0; i < RomHeaderList.size(); ++i)
+		if (!RomSidecarExists(RomHeaderList[i].path))
+			++toHash;
+
+	if (toHash > 0)
+		StartProgress(tr("Generating game IDs..."), "", "", false, false);
+
+	u32 hashed = 0;
+	for (u32 i = 0; i < RomHeaderList.size(); ++i)
+	{
+		struct discHdr &header = RomHeaderList[i];
+		const char *name = strrchr(header.path, '/');
+		name = name ? name + 1 : header.path;
+
+		char id[7];
+		std::string sidecarTitle;
+		bool didHash = false;
+		if (ResolveRomGameID(header.path, name, id, &sidecarTitle, &didHash))
+		{
+			memcpy(header.id, id, 6); // id[6] is not null-terminated
+			// Prefer the sidecar's canonical title over the raw filename.
+			if (!sidecarTitle.empty())
+				snprintf(header.title, sizeof(header.title), "%s", sidecarTitle.c_str());
+		}
+
+		if (didHash)
+			ShowProgress(++hashed, toHash);
+	}
+
+	if (toHash > 0)
+		ProgressStop();
+
+	gprintf("InternalReadROMList: %u ROM(s) total (%u hashed)\n",
+	        (unsigned int)RomHeaderList.size(), (unsigned int)hashed);
 }
 
 int GameList::ReadGameList(bool use_cache)

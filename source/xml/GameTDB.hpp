@@ -74,6 +74,11 @@ public:
 	~GameTDB();
 	//! If filepath is passed the xml file is opened and the node offsets are loaded
 	bool OpenFile(const char *filepath);
+	//! Load a single-<game> sidecar file (a per-ROM GameTDB-style XML, keyed by
+	//! ROM filename rather than a 6-char disc ID) directly into the parser. All
+	//! the field getters below then operate on that one node, ignoring the id
+	//! argument. Returns false if the file can't be read/parsed.
+	bool LoadGameXMLFile(const char *filepath);
 	//! Closes the GameTDB xml file
 	void CloseFile();
 	//! Set the language code which should be use to find the appropriate language
@@ -154,6 +159,7 @@ private:
 	FILE *file;
 	std::string LangCode;
 	char GameIDCache[7];
+	bool SingleGame; //!< true when a single-<game> sidecar is loaded in xmlDoc
 	pugi::xml_document xmlDoc;
 };
 

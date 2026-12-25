@@ -20,6 +20,7 @@
 #include "settings/GameTitles.h"
 #include "gameinfo.h"
 #include "usbloader/GameList.h"
+#include "usbloader/RomID.h"
 #include "gecko.h"
 #include "xml/GameTDB.hpp"
 #include "utils/ShowError.h"
@@ -81,15 +82,30 @@ static int InternalShowGameInfo(struct discHdr *header)
 	char ID[7];
 	strlcpy(ID, (char *) header->id, sizeof(ID));
 
-	char xmlpath[300];
-	snprintf(xmlpath, sizeof(xmlpath), "%swiitdb.xml", Settings.titlestxt_path);
-
 	GameTDB XML_DB;
 
-	if(!XML_DB.OpenFile(xmlpath))
+	if (header->type == TYPE_GAME_ROM)
 	{
-		ShowError(tr("Could not open wiitdb.xml."));
-		return -1;
+		// Emulated ROMs have no entry in wiitdb.xml; their metadata lives in a
+		// per-ROM sidecar ("<rom basename>.xml") next to the ROM.
+		char xmlpath[300];
+		if (!RomSidecarPath(header->path, xmlpath, sizeof(xmlpath)) ||
+			!XML_DB.LoadGameXMLFile(xmlpath))
+		{
+			ShowError(tr("Could not find info for this game in the wiitdb.xml."));
+			return -1;
+		}
+	}
+	else
+	{
+		char xmlpath[300];
+		snprintf(xmlpath, sizeof(xmlpath), "%swiitdb.xml", Settings.titlestxt_path);
+
+		if(!XML_DB.OpenFile(xmlpath))
+		{
+			ShowError(tr("Could not open wiitdb.xml."));
+			return -1;
+		}
 	}
 
 	XML_DB.SetLanguageCode(Settings.db_language);

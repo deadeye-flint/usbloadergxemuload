@@ -299,6 +299,11 @@ Source wiring in `GameBrowseMenu.cpp` / `.hpp`:
 | `menu/GameBrowseMenu.cpp/hpp` | ROM branch in `OpenClickedGame()`; 5th picker option; `DISP_ROMS` display-type + ROM icon on `homeBtn` | ✅ done |
 | `prompts/CheckboxPrompt.hpp` | `ShowSelectGames` macro extended with a 5th checkbox (`chbx5`) | ✅ done |
 | `GUI/LoadCoverImage.cpp` | +ROM filename-based cover lookup | ✅ done |
+| `usbloader/RomID.cpp/h` | **new** — CRC32→base-62 game ID (matches ArtFetcher GX byte-for-byte), per-ROM sidecar XML read/create. See ROM_ARTWORK.md §11 | ✅ done |
+| `usbloader/GameList.cpp` | `InternalReadROMList()` resolves each ROM's CRC-derived ID (sidecar read, else hash + minimal sidecar), progress bar, sidecar-title enrichment (replaces old FNV title hash) | ✅ done |
+| `xml/GameTDB.cpp/hpp` | +`LoadGameXMLFile()` single-`<game>` sidecar mode (reuses all field getters incl. `GetSynopsis`) | ✅ done |
+| `prompts/gameinfo.cpp` | ROM branch loads `<rom basename>.xml` sidecar instead of `wiitdb.xml` | ✅ done |
+| `menu/GameBrowseMenu.cpp` | region label suppressed for `TYPE_GAME_ROM` (synthetic ID has no region substructure) | ✅ done |
 | `StartUpProcess.cpp` | `RomConfig.Load("{ConfigPath}roms.conf")` at startup (fixed path) | ✅ done |
 | `settings/CSettings.h/cpp` | configurable `ROMsConfigPath` / `ROMsCoversPath` + settings-menu UI | ⬜ pending (end goal) |
 | `Makefile` | `source/settings`, `source/usbloader`, `source/homebrewboot` already in `SOURCES`; new `.cpp` files auto-compiled via `wildcard`, no edit needed | ✅ n/a |

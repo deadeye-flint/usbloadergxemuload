@@ -406,3 +406,37 @@ python3 tools/bnrtool.py unpack data/binary/rom_banner.bnr /tmp/rbdmg
 python3 tools/rom_icon_build.py /tmp/rbdmg dmg        # bakes assets-src/dotfx/{grid,shimmer}.png in
 python3 tools/bnrtool.py repack /tmp/rbdmg data/binary/rom_banner_dmg.bnr
 ```
+
+## 11. Metadata & game IDs (`source/usbloader/RomID.{h,cpp}`)
+
+Emulated ROMs carry no 6-char disc ID, but the loader needs one to key per-game
+state (settings/favorites/play stats) and to index GameTDB. The ID is derived
+from the ROM's **CRC32** — `crc_to_game_id()` encodes the 32-bit CRC as 6 base-62
+chars. Every such ID starts lowercase `a`-`e`, so it can never collide with a
+real uppercase disc ID (e.g. `RMGE01`). This generator is **byte-for-byte
+identical** to ArtFetcher GX (`../artfetchergx/source/cover.cpp`) so both tools
+produce the same ID for a ROM — do not change one without the other. Self-test
+vectors: `0x00000000 → "aaaaaa"`, `0xFFFFFFFF → "eQPpmd"`.
+
+**Sidecar XML.** Metadata lives next to each ROM as `<rom basename>.xml` (a
+single-`<game>` GameTDB/wiitdb-shaped node: `<id>`, `<crc>`, `<locale lang="EN">`
+`<title>`/`<synopsis>`, `<developer>`, `<publisher>`, `<date>`, `<genre>`,
+`<rating>`, `<input>`). ArtFetcher writes a rich sidecar; the loader writes a
+**minimal** one (`<id>`, name, `<crc>`, EN `<title>`) when a ROM has none.
+
+**On-boot flow** (`GameList::InternalReadROMList`): for each ROM, if a sidecar
+exists the loader just reads `<id>` (the hash is cached by the file's existence)
+and uses the sidecar `<title>` for display; if absent it hashes the ROM
+(header-stripped: SNES 512-byte copier header when `filesize%1024==512`, NES
+16-byte iNES header, others clean), synthesizes the ID, and writes a minimal
+sidecar. It **never clobbers** an existing file. A "Generating game IDs…"
+progress bar covers the first-boot hash of a freshly-added batch.
+
+**Lookup / display.** The game-info screen (`source/prompts/gameinfo.cpp`) loads
+the sidecar directly via `GameTDB::LoadGameXMLFile()` (single-`<game>` mode that
+short-circuits the offset-indexed `wiitdb.xml` path and reuses every field
+getter, incl. `GetSynopsis`). The region label in `GameBrowseMenu::UpdateGameInfoText`
+is suppressed for ROMs (a synthetic CRC ID has no `id[3]` region code); all other
+`id[0]/id[3]/id[4..5]` substructure paths (NAND save paths, `GameBooter`) are
+already unreachable for `TYPE_GAME_ROM` (it launches via `BootROM`, and the
+per-game settings menu is disabled in `BannerWindow`).

@@ -1,0 +1,55 @@
+#ifndef _ROM_ID_H_
+#define _ROM_ID_H_
+
+#include <gctypes.h>
+#include <string>
+
+//! CRC-derived game IDs and per-ROM GameTDB-style sidecar XML for the ROM
+//! launcher. The sibling tool ArtFetcher GX (../artfetchergx) generates the
+//! same IDs and a richer sidecar; these routines MUST stay byte-for-byte
+//! compatible with it so both tools agree on the ID for a given ROM.
+//! See ../artfetchergx/source/cover.{h,cpp} (crc_to_game_id, build_meta_xml)
+//! and ../artfetchergx/source/main.cpp (rom_header_skip, crc32_file).
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+//! Derive a 6-char game ID from a ROM's CRC32. out must hold >= 7 bytes;
+//! produces a NUL-terminated string. Base-62 over 6 chars (lossless for a
+//! 32-bit CRC); every ID starts lowercase 'a'-'e', so it can never collide
+//! with a real uppercase Wii/GC disc ID. Keep identical to ArtFetcher.
+void crc_to_game_id(u32 crc, char *out);
+
+#ifdef __cplusplus
+}
+
+//! Compute the No-Intro-compatible CRC32 of a ROM: strips a SNES 512-byte
+//! copier header (filesize % 1024 == 512) or a 16-byte iNES header (magic
+//! "NES\x1a"); all other systems hash clean. Returns 0xFFFFFFFF on error.
+u32 RomComputeCRC(const char *rompath);
+
+//! Build the sidecar path for a ROM ("<dir>/<basename>.xml"). Returns false if
+//! it would not fit.
+bool RomSidecarPath(const char *rompath, char *out, size_t outsz);
+
+//! Resolve the 6-char game ID for a ROM, writing it NUL-terminated into
+//! id (>= 7 bytes).
+//!  - If a sidecar exists, read its <id> (the hash is cached by the file's
+//!    existence); never rewrites it (ArtFetcher may have written a richer file).
+//!    If present, the display title (<locale> EN <title>, else <game name>) is
+//!    copied into *sidecarTitle.
+//!  - If absent, hash the ROM, synthesize the ID and write a MINIMAL sidecar.
+//! *hashed (if non-null) is set true when the ROM had to be hashed (for
+//! progress accounting). rom_filename is the bare dir-entry name.
+//! Returns false only on a hard failure (id left untouched).
+bool ResolveRomGameID(const char *rompath, const char *rom_filename,
+                      char *id, std::string *sidecarTitle, bool *hashed);
+
+//! Does a ROM already have a sidecar XML? (cheap pre-count for the progress bar)
+bool RomSidecarExists(const char *rompath);
+
+#endif
+
+#endif

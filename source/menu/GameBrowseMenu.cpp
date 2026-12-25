@@ -1905,7 +1905,10 @@ void GameBrowseMenu::UpdateGameInfoText(struct discHdr *header)
 		Append(GameIDTxt);
 	}
 
-	if ((Settings.sinfo == GAMEINFO_REGION) || (Settings.sinfo == GAMEINFO_BOTH))
+	// Emulated ROMs carry a synthetic CRC-derived ID with no region substructure
+	// (id[3] is not a region code), so the region label is meaningless for them.
+	if (((Settings.sinfo == GAMEINFO_REGION) || (Settings.sinfo == GAMEINFO_BOTH)) &&
+		header->type != TYPE_GAME_ROM)
 	{
 		Remove(GameRegionTxt);
 		delete GameRegionTxt;

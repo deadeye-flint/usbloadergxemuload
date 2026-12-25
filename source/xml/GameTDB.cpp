@@ -31,12 +31,12 @@
 #define MAXREADSIZE 1024 * 1024 // Cache size only for parsing the offsets: 1MB
 
 GameTDB::GameTDB()
-	: file(0), LangCode("EN")
+	: file(0), LangCode("EN"), SingleGame(false)
 {
 }
 
 GameTDB::GameTDB(const char *filepath)
-	: file(0), LangCode("EN")
+	: file(0), LangCode("EN"), SingleGame(false)
 {
 	OpenFile(filepath);
 }
@@ -67,10 +67,31 @@ bool GameTDB::OpenFile(const char *filepath)
 	return (file != NULL);
 }
 
+bool GameTDB::LoadGameXMLFile(const char *filepath)
+{
+	CloseFile();
+
+	if (!filepath)
+		return false;
+
+	pugi::xml_parse_result result = xmlDoc.load_file(filepath);
+	if (!result)
+		return false;
+
+	if (!xmlDoc.child("game"))
+		return false;
+
+	SingleGame = true;
+	return true;
+}
+
 void GameTDB::CloseFile()
 {
 	OffsetMap.clear();
 	std::vector<GameOffsets>().swap(OffsetMap);
+
+	SingleGame = false;
+	GameIDCache[0] = '\0';
 
 	if (file)
 		fclose(file);
@@ -476,6 +497,10 @@ bool GameTDB::GetGameXMLInfo(const char *id, GameXMLInfo *gameInfo)
 
 bool GameTDB::ParseGameNode(const char *id)
 {
+	// A single-<game> sidecar is already loaded in xmlDoc; the id is irrelevant.
+	if (SingleGame)
+		return true;
+
 	if (strncasecmp(GameIDCache, id, 6) == 0)
 		return true;
 
