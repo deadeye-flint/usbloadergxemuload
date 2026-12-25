@@ -287,6 +287,40 @@ Source wiring in `GameBrowseMenu.cpp` / `.hpp`:
 
 ---
 
+## 9. ROM exclusion from GameTDB cover downloads — IMPLEMENTED
+
+**File:** `source/usbloader/GetMissingGameFiles.cpp`
+
+The cover downloader (`ImageDownloader`, triggered from the download menu) builds
+its work list by calling `GetMissingGameFiles()`, which loops over **every** game
+(`GetGameListHeaders(..., MODE_ALL)`) and queues any id lacking a local image. ROM
+entries have CRC-derived ids (lowercase `a`–`e` prefix, see §/RomID) that do not
+exist on GameTDB's cover servers, so they were queued on every run and always
+failed to download. A single early skip at the top of the loop excludes them:
+```cpp
+if (headerlist[i]->type == TYPE_GAME_ROM)
+    continue;
+```
+This is the one chokepoint for all five cover types (3D, flat, full, disc art,
+custom banners), so ROMs are excluded from every artwork download at once. ROM
+artwork instead comes from ArtFetcher GX / local sidecars (§6, ROM_ARTWORK.md).
+
+**Scope note — the other bulk updaters need no change.** It was worth confirming
+the same leak didn't exist elsewhere; it doesn't, because the other updaters are
+whole-database downloads that never iterate per game id:
+- **WiiTDB.xml** (`update.cpp` `UpdateGameTDB()`) — one `wiitdb.zip`/`.xml` for the
+  entire database.
+- **Cheat codes** (`update.cpp` `UpdateCheats()`) — one `txt.zip` for the whole
+  cheat database. The per-game `CodeDownload()` is user-initiated from a game's
+  cheat menu, and the per-game *Settings* button (hence that menu) is hidden for
+  ROMs (`BannerWindow.cpp`, see §5).
+- **Language files** (`UpdateLanguage.cpp`) — pulls the loader's own language list,
+  unrelated to game ids.
+- **Wiinnertag** (`GameBooter.cpp`) — only tags on the Wii/GC disc-boot path; ROMs
+  launch via `BootROM` (§5) and are never tagged.
+
+---
+
 ## Summary of new/changed files
 
 | File | Change | Status |
@@ -305,6 +339,7 @@ Source wiring in `GameBrowseMenu.cpp` / `.hpp`:
 | `prompts/gameinfo.cpp` | ROM branch loads `<rom basename>.xml` sidecar instead of `wiitdb.xml` | ✅ done |
 | `menu/GameBrowseMenu.cpp` | region label suppressed for `TYPE_GAME_ROM` (synthetic ID has no region substructure) | ✅ done |
 | `StartUpProcess.cpp` | `RomConfig.Load("{ConfigPath}roms.conf")` at startup (fixed path) | ✅ done |
+| `usbloader/GetMissingGameFiles.cpp` | skip `TYPE_GAME_ROM` so ROM ids aren't queued for GameTDB cover/disc/banner downloads (§9) | ✅ done |
 | `settings/CSettings.h/cpp` | configurable `ROMsConfigPath` / `ROMsCoversPath` + settings-menu UI | ⬜ pending (end goal) |
 | `Makefile` | `source/settings`, `source/usbloader`, `source/homebrewboot` already in `SOURCES`; new `.cpp` files auto-compiled via `wildcard`, no edit needed | ✅ n/a |
 

@@ -29,6 +29,12 @@ int GetMissingGameFiles(const char * path, const char * fileext, std::vector<std
 
 	for (u32 i = 0; i < headerlist.size(); ++i)
 	{
+		// ROM launcher entries use CRC-derived IDs that don't exist on GameTDB's
+		// cover servers; their artwork comes from ArtFetcher GX / local sidecars,
+		// so never queue them for download (covers, disc art, or banners).
+		if (headerlist[i]->type == TYPE_GAME_ROM)
+			continue;
+
 		// Only GameCube games might have missing banners
 		if (strcmp(fileext, ".bnr") == 0 && !(headerlist[i]->type >= TYPE_GAME_GC_IMG && headerlist[i]->type <= TYPE_GAME_GC_EXTRACTED))
 			continue;
