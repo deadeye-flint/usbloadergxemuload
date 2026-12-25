@@ -46,6 +46,7 @@ distribution.
 #include "wstring.hpp"
 #include "OpeningBNR.hpp"
 #include "gecko.h"
+#include "memory/mem2.h"
 
 BNRInstance *BNRInstance::instance = NULL;
 
@@ -718,12 +719,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	                     : dbgPreview[0] ? "(preview reused)"
 	                     : "(default channel_rom_default_screen.png)";
 	bool hasIcon = sys && sys->icon[0] && CheckFile(sys->icon);
-	gprintf("ROMIcon[%s] sys=%s bnr=%s\n"
+	gprintf("ROMIcon[%s] sys=%s bnr=%s MEM2free=%u KB\n"
 	        "    screenshot: %s\n"
 	        "    title     : %s\n"
 	        "    logo      : %s\n"
 	        "    console   : %s\n",
 	        header->title, sys ? sys->name : "(none)", bnrFile,
+	        (unsigned)(MEM2_freesize() / 1024),
 	        shotSrc, titleSrc,
 	        dbgLogo[0] ? dbgLogo : "(text game name)",
 	        hasIcon ? sys->icon : "(text console name)");

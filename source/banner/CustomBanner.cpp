@@ -18,6 +18,7 @@
 #include "CustomBanner.h"
 #include "ImageOperations/TextureConverter.h"
 #include "utils/StringTools.h"
+#include "gecko.h"
 
 
 CustomBanner::CustomBanner()
@@ -215,6 +216,11 @@ void CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u
 		SetIconTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);
 		free(texData);
 	}
+	else
+	{
+		gprintf("SetIconPngImageAspect: decode FAILED for '%s' (%u bytes src) -- "
+		        "pane keeps embedded template texture\n", tex_name, imgSize);
+	}
 }
 
 u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height)
@@ -291,6 +297,13 @@ void CustomBanner::SetIconPngImageCropped(const char *tex_name, const u8 * img, 
 	{
 		SetIconTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);
 		free(texData);
+	}
+	else
+	{
+		// PNG decode/crop failed (likely OOM): pane keeps its embedded template
+		// texture, so a placeholder shows instead of the intended image.
+		gprintf("SetIconPngImageCropped: decode FAILED for '%s' (%u bytes src) -- "
+		        "pane keeps embedded template texture\n", tex_name, imgSize);
 	}
 }
 

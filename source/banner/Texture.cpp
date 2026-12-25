@@ -109,7 +109,13 @@ void Texture::LoadTextureData(const u8 *data, u16 width, u16 height, u8 fmt)
 	int tex_size = GX_GetTexBufferSize(width, height, fmt, GX_FALSE, 0);
 	texture_data = (u8*) memalign(32, tex_size);
 	if(!texture_data)
+	{
+		// memalign failed: texobj is left pointing at the previous (template)
+		// texture, so the embedded placeholder renders instead of our image.
+		gprintf("Texture::LoadTextureData: memalign(%d) FAILED for '%s' -- "
+		        "pane keeps embedded template texture\n", tex_size, name.c_str());
 		return;
+	}
 
 	memcpy(texture_data, data, tex_size);
 	DCFlushRange(texture_data, tex_size);
