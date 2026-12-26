@@ -32,15 +32,23 @@ public:
 	void SetBannerPngImage(const char *tex_name, const u8 * img, u32 imgSize);
 	void SetIconPngImage(const char *tex_name, const u8 * img, u32 imgSize);
 	//! Like SetIconPngImage but letterbox/pillarbox the PNG onto a transparent
-	//! canvas of the given width:height aspect first, so a logo whose shape does
-	//! not match its (fixed) pane is centred and padded instead of stretched.
-	void SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect);
-	//! Like SetIconPngImage but crop the PNG to the given width:height aspect first
-	//! (centred), so the image fills its (fixed) pane with no distortion -- the
-	//! overflow on the long dimension is cropped (cf. CSS object-fit: cover).
-	void SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect);
+	//! canvas of the given target width:height first, so a logo whose shape does
+	//! not match its (fixed) pane is centred and padded instead of stretched. The
+	//! result is resampled to exactly targetW x targetH (the pane's own pixel size)
+	//! -- an icon is drawn tiny, so holding a source-res texture wastes MEM2 and
+	//! makes GX bilinear-undersample (no mipmaps); scaling down up front is both
+	//! smaller and cleaner.
+	void SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH);
+	//! Like SetIconPngImage but crop the PNG to targetW:targetH (centred) and
+	//! resample to exactly targetW x targetH, so the image fills its (fixed) pane
+	//! with no distortion -- overflow on the long dimension is cropped (cf. CSS
+	//! object-fit: cover). See SetIconPngImageAspect for why it scales to pane size.
+	void SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH);
 	//! width/height aspect of an icon-layout pane by name (0 if not found).
 	float GetIconPaneAspect(const char *pane_name);
+	//! Pixel width/height of an icon-layout pane by name. Returns false (and leaves
+	//! *w/*h untouched) if the pane is missing or degenerate.
+	bool GetIconPaneSize(const char *pane_name, int *w, int *h);
 	void SetBannerTexture(const char *tex_name, const u8 *data, float width, float height, u8 fmt);
 	void SetIconTexture(const char *tex_name, const u8 *data, float width, float height, u8 fmt);
 	void SetBannerTextureScale(float scale);
@@ -49,8 +57,8 @@ public:
 	void SetIconPaneVisible(const char *pane, bool visible);
 private:
 	u8 *LoadTextureFromPng(const u8 * img, u32 imgSize, int *width, int *height);
-	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height);
-	u8 *LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height);
+	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height);
+	u8 *LoadTextureFromPngCropped(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height);
 	// text_list now lives in Banner so it swaps with the layouts (see Banner::swap).
 };
 

@@ -150,7 +150,14 @@ void CustomBanner::SetIconPngImage(const char *tex_name, const u8 * img, u32 img
 	}
 }
 
-u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height)
+//! Round up to a multiple of 4 so the RGBA8 texture tiles (4x4 blocks) are fully
+//! covered by the canvas we paint -- no uninitialised padding rows/cols at the edge.
+static inline int AlignUp4(int v)
+{
+	return (v + 3) & ~3;
+}
+
+u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height)
 {
 	if(!img)
 		return NULL;
@@ -161,41 +168,37 @@ u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float ta
 
 	int w = gdImageSX(gdImg);
 	int h = gdImageSY(gdImg);
-	if(w <= 0 || h <= 0 || targetAspect <= 0.0f)
+	if(w <= 0 || h <= 0 || targetW <= 0 || targetH <= 0)
 	{
 		gdImageDestroy(gdImg);
 		return NULL;
 	}
 
-	// Canvas sized to the target aspect, never smaller than the source, so the
-	// logo keeps its pixels and gains transparent bars on the short dimension.
-	float srcAspect = (float)w / (float)h;
-	int cw = w, ch = h;
-	if(srcAspect > targetAspect)
-		ch = (int)((float)w / targetAspect + 0.5f);   // too wide -> bars top/bottom
-	else if(srcAspect < targetAspect)
-		cw = (int)((float)h * targetAspect + 0.5f);    // too tall -> bars left/right
+	// Output is exactly the pane size (padded to the RGBA8 tile grid). Scale the
+	// source to *fit inside* the pane (contain), centred, with transparent bars on
+	// the short axis -- the logo keeps its whole shape, just at pane resolution.
+	int ow = AlignUp4(targetW);
+	int oh = AlignUp4(targetH);
 
-	if(cw == w && ch == h)
-	{
-		// already matches the pane aspect, no padding needed
-		u8 *texture = GDImageToRGBA8(&gdImg, width, height);
-		gdImageDestroy(gdImg);
-		return texture;
-	}
+	float scale = ((float)ow / (float)w < (float)oh / (float)h)
+	            ? (float)ow / (float)w : (float)oh / (float)h;
+	int sw = (int)((float)w * scale + 0.5f);
+	int sh = (int)((float)h * scale + 0.5f);
+	if(sw < 1) sw = 1; if(sw > ow) sw = ow;
+	if(sh < 1) sh = 1; if(sh > oh) sh = oh;
 
-	gdImagePtr canvas = gdImageCreateTrueColor(cw, ch);
+	gdImagePtr canvas = gdImageCreateTrueColor(ow, oh);
 	if(!canvas)
 	{
 		gdImageDestroy(gdImg);
 		return NULL;
 	}
-	// no blending while we build: copy source alpha verbatim onto a transparent fill
+	// no blending while we build: resample source alpha verbatim onto a transparent fill
 	gdImageAlphaBlending(canvas, 0);
 	gdImageSaveAlpha(canvas, 1);
 	int transparent = gdImageColorAllocateAlpha(canvas, 0, 0, 0, 127); // fully transparent
-	gdImageFilledRectangle(canvas, 0, 0, cw - 1, ch - 1, transparent);
-	gdImageCopy(canvas, gdImg, (cw - w) / 2, (ch - h) / 2, 0, 0, w, h);
+	gdImageFilledRectangle(canvas, 0, 0, ow - 1, oh - 1, transparent);
+	gdImageCopyResampled(canvas, gdImg, (ow - sw) / 2, (oh - sh) / 2, 0, 0, sw, sh, w, h);
 
 	gdImageDestroy(gdImg);
 
@@ -204,12 +207,12 @@ u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, float ta
 	return texture;
 }
 
-void CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect)
+void CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH)
 {
 	int pngWidth;
 	int pngHeight;
 
-	u8 * texData = LoadTextureFromPngPadded(img, imgSize, targetAspect, &pngWidth, &pngHeight);
+	u8 * texData = LoadTextureFromPngPadded(img, imgSize, targetW, targetH, &pngWidth, &pngHeight);
 
 	if(texData)
 	{
@@ -223,7 +226,7 @@ void CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u
 	}
 }
 
-u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float targetAspect, int *width, int *height)
+u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height)
 {
 	if(!img)
 		return NULL;
@@ -234,7 +237,7 @@ u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float t
 
 	int w = gdImageSX(gdImg);
 	int h = gdImageSY(gdImg);
-	if(w <= 0 || h <= 0 || targetAspect <= 0.0f)
+	if(w <= 0 || h <= 0 || targetW <= 0 || targetH <= 0)
 	{
 		gdImageDestroy(gdImg);
 		return NULL;
@@ -243,6 +246,7 @@ u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float t
 	// Crop a centred region whose aspect matches the pane, so the image fills the
 	// pane (which stretches 0..1) without distortion; the overflow on the long
 	// dimension is cropped off (cf. CSS object-fit: cover).
+	float targetAspect = (float)targetW / (float)targetH;
 	float srcAspect = (float)w / (float)h;
 	int cw = w, ch = h, sx = 0, sy = 0;
 	if(srcAspect > targetAspect)        // too wide -> crop left/right
@@ -260,24 +264,23 @@ u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float t
 		sy = (h - ch) / 2;
 	}
 
-	if(cw == w && ch == h)
-	{
-		// already matches the pane aspect, no crop needed
-		u8 *texture = GDImageToRGBA8(&gdImg, width, height);
-		gdImageDestroy(gdImg);
-		return texture;
-	}
+	// Output is exactly the pane size (padded to the RGBA8 tile grid): crop + scale
+	// in one resample. An icon is drawn tiny, so keeping the crop at source
+	// resolution wastes megabytes per pane and makes GX bilinear-undersample (no
+	// mipmaps); scaling down up front is both smaller and cleaner.
+	int ow = AlignUp4(targetW);
+	int oh = AlignUp4(targetH);
 
-	gdImagePtr canvas = gdImageCreateTrueColor(cw, ch);
+	gdImagePtr canvas = gdImageCreateTrueColor(ow, oh);
 	if(!canvas)
 	{
 		gdImageDestroy(gdImg);
 		return NULL;
 	}
-	// copy source pixels (incl. alpha) verbatim into the crop canvas
+	// resample the cropped source region (incl. alpha) straight to the pane size
 	gdImageAlphaBlending(canvas, 0);
 	gdImageSaveAlpha(canvas, 1);
-	gdImageCopy(canvas, gdImg, 0, 0, sx, sy, cw, ch);
+	gdImageCopyResampled(canvas, gdImg, 0, 0, sx, sy, ow, oh, cw, ch);
 
 	gdImageDestroy(gdImg);
 
@@ -286,12 +289,12 @@ u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, float t
 	return texture;
 }
 
-void CustomBanner::SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, float targetAspect)
+void CustomBanner::SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH)
 {
 	int pngWidth;
 	int pngHeight;
 
-	u8 * texData = LoadTextureFromPngCropped(img, imgSize, targetAspect, &pngWidth, &pngHeight);
+	u8 * texData = LoadTextureFromPngCropped(img, imgSize, targetW, targetH, &pngWidth, &pngHeight);
 
 	if(texData)
 	{
@@ -321,6 +324,25 @@ float CustomBanner::GetIconPaneAspect(const char *pane_name)
 		return 0.0f;
 
 	return pane->GetWidth() / h;
+}
+
+bool CustomBanner::GetIconPaneSize(const char *pane_name, int *w, int *h)
+{
+	if(!layout_icon || !pane_name)
+		return false;
+
+	Pane *pane = layout_icon->FindPane(pane_name);
+	if(!pane)
+		return false;
+
+	float pw = pane->GetWidth();
+	float ph = pane->GetHeight();
+	if(pw <= 0.0f || ph <= 0.0f)
+		return false;
+
+	if(w) *w = (int)(pw + 0.5f);
+	if(h) *h = (int)(ph + 0.5f);
+	return true;
 }
 
 void CustomBanner::SetBannerTextureScale(float scale)

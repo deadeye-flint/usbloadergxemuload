@@ -632,19 +632,27 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 
 	// Screenshot/Title fill their panes by CROPPING to the pane aspect (object-fit:
 	// cover), so wide (e.g. GBA) or tall art fills the tile without distortion
-	// instead of stretching. Both panes are the full 128x96 tile.
-	float shotAspect = newBanner->GetIconPaneAspect("P_Screenshot");
-	if (shotAspect <= 0.0f)
-		shotAspect = 128.0f / 96.0f;
-	float titleAspect = newBanner->GetIconPaneAspect("P_Title");
-	if (titleAspect <= 0.0f)
-		titleAspect = 128.0f / 96.0f;
+	// instead of stretching. The texture is scaled to the pane's own pixel size
+	// (the icon is drawn tiny, so a source-res texture just wastes MEM2). Both
+	// panes are the full 128x96 tile.
+	int shotW, shotH;
+	if (!newBanner->GetIconPaneSize("P_Screenshot", &shotW, &shotH))
+	{
+		shotW = 128;
+		shotH = 96;
+	}
+	int titleW, titleH;
+	if (!newBanner->GetIconPaneSize("P_Title", &titleW, &titleH))
+	{
+		titleW = 128;
+		titleH = 96;
+	}
 
 	// 1) Screenshot layer: preview, else the default screen.
 	if (preview)
-		newBanner->SetIconPngImageCropped("Screenshot.tpl", preview, previewSize, shotAspect);
+		newBanner->SetIconPngImageCropped("Screenshot.tpl", preview, previewSize, shotW, shotH);
 	else
-		newBanner->SetIconPngImageCropped("Screenshot.tpl", deflt, defltSize, shotAspect);
+		newBanner->SetIconPngImageCropped("Screenshot.tpl", deflt, defltSize, shotW, shotH);
 
 	// 2) Title-screen layer: titles/<title>.png, else the screenshot, else default.
 	u8 *titlePng = NULL;
@@ -653,13 +661,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		titlePng = LoadRomArtPng(header, art->title, &titleSize, dbgTitle);
 	if (titlePng)
 	{
-		newBanner->SetIconPngImageCropped("Title.tpl", titlePng, titleSize, titleAspect);
+		newBanner->SetIconPngImageCropped("Title.tpl", titlePng, titleSize, titleW, titleH);
 		free(titlePng);
 	}
 	else if (preview)
-		newBanner->SetIconPngImageCropped("Title.tpl", preview, previewSize, titleAspect);
+		newBanner->SetIconPngImageCropped("Title.tpl", preview, previewSize, titleW, titleH);
 	else
-		newBanner->SetIconPngImageCropped("Title.tpl", deflt, defltSize, titleAspect);
+		newBanner->SetIconPngImageCropped("Title.tpl", deflt, defltSize, titleW, titleH);
 
 	if (preview)
 		free(preview);
@@ -672,10 +680,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		logoData = LoadRomArtPng(header, art->logo, &logoSize, dbgLogo);
 	if (logoData)
 	{
-		float logoAspect = newBanner->GetIconPaneAspect("P_Gamelogo");
-		if (logoAspect <= 0.0f)
-			logoAspect = 128.0f / 38.0f;
-		newBanner->SetIconPngImageAspect("Gamelogo.tpl", logoData, logoSize, logoAspect);
+		int logoW, logoH;
+		if (!newBanner->GetIconPaneSize("P_Gamelogo", &logoW, &logoH))
+		{
+			logoW = 128;
+			logoH = 38;
+		}
+		newBanner->SetIconPngImageAspect("Gamelogo.tpl", logoData, logoSize, logoW, logoH);
 		free(logoData);
 		newBanner->SetIconPaneVisible("T_Gamelogo", false);
 	}
@@ -693,10 +704,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		LoadFileToMem(sys->icon, &icoData, &icoSize);
 	if (icoData)
 	{
-		float conAspect = newBanner->GetIconPaneAspect("P_Console");
-		if (conAspect <= 0.0f)
-			conAspect = 1.0f;
-		newBanner->SetIconPngImageAspect("Console.tpl", icoData, icoSize, conAspect);
+		int conW, conH;
+		if (!newBanner->GetIconPaneSize("P_Console", &conW, &conH))
+		{
+			conW = 64;
+			conH = 64;
+		}
+		newBanner->SetIconPngImageAspect("Console.tpl", icoData, icoSize, conW, conH);
 		free(icoData);
 		newBanner->SetIconPaneVisible("T_Console", false);
 	}
