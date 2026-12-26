@@ -7,6 +7,8 @@
 #include <vector>
 
 //! One emulated system entry parsed from roms.conf.
+//! The section `name` is only a label (logs + banner fallback text); a ROM's
+//! synthetic game id is derived from the ROM content (CRC32), not the name.
 typedef struct _RomSystem
 {
 	char name[32];          // "snes", "nes", ...

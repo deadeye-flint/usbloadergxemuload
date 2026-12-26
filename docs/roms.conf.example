@@ -4,8 +4,9 @@
 # e.g.                 sd:/apps/usbloader_gx/roms.conf
 #
 # One [section] per emulated system. The section name is the system's short
-# id; it also supplies the 2-letter prefix used in each ROM's synthetic game
-# id (e.g. "snes" -> "SN...").
+# id; it labels the system in logs and (uppercased) as the fallback console
+# name in the channel banner when no `icon` is set. It does NOT affect a ROM's
+# synthetic game id, which is derived from the ROM's content (CRC32).
 #
 # Keys (case-insensitive, one "key = value" per line):
 #   dol            Full path to the emulator DOL that will be launched.
@@ -48,6 +49,22 @@ effect         = tv
 dol            = sd:/apps/vbagx/boot.dol
 roms           = usb:/roms/gba/
 # handheld — dot-matrix/LCD grid overlay
+effect         = dmg
+
+# Game Boy and Game Boy Color are both emulated by VBA GX (same DOL as GBA),
+# but kept as separate systems with their own ROM directories. Systems are
+# distinguished ONLY by their `roms` path, so each needs a distinct, non-nested
+# directory — do not share a folder between [gb], [gbc] and [gba].
+[gb]
+dol            = sd:/apps/vbagx/boot.dol
+roms           = usb:/roms/gb/
+icon           = sd:/apps/usbloader_gx/images/roms/gb_icon.png
+effect         = dmg
+
+[gbc]
+dol            = sd:/apps/vbagx/boot.dol
+roms           = usb:/roms/gbc/
+icon           = sd:/apps/usbloader_gx/images/roms/gbc_icon.png
 effect         = dmg
 
 [genesis]
