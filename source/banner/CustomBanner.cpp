@@ -207,7 +207,7 @@ u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targ
 	return texture;
 }
 
-void CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH)
+bool CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH)
 {
 	int pngWidth;
 	int pngHeight;
@@ -218,12 +218,12 @@ void CustomBanner::SetIconPngImageAspect(const char *tex_name, const u8 * img, u
 	{
 		SetIconTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);
 		free(texData);
+		return true;
 	}
-	else
-	{
-		gprintf("SetIconPngImageAspect: decode FAILED for '%s' (%u bytes src) -- "
-		        "pane keeps embedded template texture\n", tex_name, imgSize);
-	}
+
+	gprintf("SetIconPngImageAspect: decode FAILED for '%s' (%u bytes src) -- "
+	        "pane keeps embedded template texture\n", tex_name, imgSize);
+	return false;
 }
 
 u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height)
@@ -289,7 +289,7 @@ u8 *CustomBanner::LoadTextureFromPngCropped(const u8 * img, u32 imgSize, int tar
 	return texture;
 }
 
-void CustomBanner::SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH)
+bool CustomBanner::SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH)
 {
 	int pngWidth;
 	int pngHeight;
@@ -300,14 +300,14 @@ void CustomBanner::SetIconPngImageCropped(const char *tex_name, const u8 * img, 
 	{
 		SetIconTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);
 		free(texData);
+		return true;
 	}
-	else
-	{
-		// PNG decode/crop failed (likely OOM): pane keeps its embedded template
-		// texture, so a placeholder shows instead of the intended image.
-		gprintf("SetIconPngImageCropped: decode FAILED for '%s' (%u bytes src) -- "
-		        "pane keeps embedded template texture\n", tex_name, imgSize);
-	}
+
+	// PNG missing/invalid (e.g. an empty stub) or OOM: pane would otherwise keep
+	// its embedded template texture, so report failure and let the caller fall back.
+	gprintf("SetIconPngImageCropped: decode FAILED for '%s' (%u bytes src) -- "
+	        "pane keeps embedded template texture\n", tex_name, imgSize);
+	return false;
 }
 
 float CustomBanner::GetIconPaneAspect(const char *pane_name)

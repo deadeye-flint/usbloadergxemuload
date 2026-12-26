@@ -38,12 +38,16 @@ public:
 	//! -- an icon is drawn tiny, so holding a source-res texture wastes MEM2 and
 	//! makes GX bilinear-undersample (no mipmaps); scaling down up front is both
 	//! smaller and cleaner.
-	void SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH);
+	//! Returns true if the image decoded and was applied; false (pane left on its
+	//! embedded template texture) if the PNG was missing/invalid -- callers use this
+	//! to fall back to text/default instead of letting the template bleed through.
+	bool SetIconPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH);
 	//! Like SetIconPngImage but crop the PNG to targetW:targetH (centred) and
 	//! resample to exactly targetW x targetH, so the image fills its (fixed) pane
 	//! with no distortion -- overflow on the long dimension is cropped (cf. CSS
-	//! object-fit: cover). See SetIconPngImageAspect for why it scales to pane size.
-	void SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH);
+	//! object-fit: cover). See SetIconPngImageAspect for why it scales to pane size
+	//! and what the bool return means.
+	bool SetIconPngImageCropped(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH);
 	//! width/height aspect of an icon-layout pane by name (0 if not found).
 	float GetIconPaneAspect(const char *pane_name);
 	//! Pixel width/height of an icon-layout pane by name. Returns false (and leaves

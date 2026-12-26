@@ -648,25 +648,27 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		titleH = 96;
 	}
 
-	// 1) Screenshot layer: preview, else the default screen.
-	if (preview)
-		newBanner->SetIconPngImageCropped("Screenshot.tpl", preview, previewSize, shotW, shotH);
-	else
+	// 1) Screenshot layer: preview, else the default screen. A failed decode (bad/
+	//    empty art file) falls through to the default so the pane never keeps the
+	//    bnr's embedded template texture.
+	if (!preview || !newBanner->SetIconPngImageCropped("Screenshot.tpl", preview, previewSize, shotW, shotH))
 		newBanner->SetIconPngImageCropped("Screenshot.tpl", deflt, defltSize, shotW, shotH);
 
 	// 2) Title-screen layer: titles/<title>.png, else the screenshot, else default.
+	//    Same decode-failure fall-through as the screenshot layer.
 	u8 *titlePng = NULL;
 	u32 titleSize = 0;
 	if (art)
 		titlePng = LoadRomArtPng(header, art->title, &titleSize, dbgTitle);
+	bool titleOk = false;
 	if (titlePng)
 	{
-		newBanner->SetIconPngImageCropped("Title.tpl", titlePng, titleSize, titleW, titleH);
+		titleOk = newBanner->SetIconPngImageCropped("Title.tpl", titlePng, titleSize, titleW, titleH);
 		free(titlePng);
 	}
-	else if (preview)
-		newBanner->SetIconPngImageCropped("Title.tpl", preview, previewSize, titleW, titleH);
-	else
+	if (!titleOk && preview)
+		titleOk = newBanner->SetIconPngImageCropped("Title.tpl", preview, previewSize, titleW, titleH);
+	if (!titleOk)
 		newBanner->SetIconPngImageCropped("Title.tpl", deflt, defltSize, titleW, titleH);
 
 	if (preview)
@@ -678,6 +680,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	u32 logoSize = 0;
 	if (art)
 		logoData = LoadRomArtPng(header, art->logo, &logoSize, dbgLogo);
+	bool logoOk = false;
 	if (logoData)
 	{
 		int logoW, logoH;
@@ -686,12 +689,17 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 			logoW = 128;
 			logoH = 38;
 		}
-		newBanner->SetIconPngImageAspect("Gamelogo.tpl", logoData, logoSize, logoW, logoH);
+		logoOk = newBanner->SetIconPngImageAspect("Gamelogo.tpl", logoData, logoSize, logoW, logoH);
 		free(logoData);
+	}
+	if (logoOk)
+	{
 		newBanner->SetIconPaneVisible("T_Gamelogo", false);
 	}
 	else
 	{
+		// No logo art, or it failed to decode (bad/empty file): show the game name
+		// as text and hide the image pane so its template texture never bleeds.
 		newBanner->SetIconText("T_Gamelogo", GameTitles.GetTitle(header));
 		newBanner->SetIconPaneVisible("P_Gamelogo", false);
 	}
@@ -702,6 +710,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	u32 icoSize = 0;
 	if (sys && sys->icon[0] && CheckFile(sys->icon))
 		LoadFileToMem(sys->icon, &icoData, &icoSize);
+	bool conOk = false;
 	if (icoData)
 	{
 		int conW, conH;
@@ -710,12 +719,17 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 			conW = 64;
 			conH = 64;
 		}
-		newBanner->SetIconPngImageAspect("Console.tpl", icoData, icoSize, conW, conH);
+		conOk = newBanner->SetIconPngImageAspect("Console.tpl", icoData, icoSize, conW, conH);
 		free(icoData);
+	}
+	if (conOk)
+	{
 		newBanner->SetIconPaneVisible("T_Console", false);
 	}
 	else
 	{
+		// No console icon, or it failed to decode: fall back to the console name
+		// text and hide the image pane so its template texture never bleeds.
 		newBanner->SetIconText("T_Console", sys ? sys->name : "");
 		newBanner->SetIconPaneVisible("P_Console", false);
 	}
