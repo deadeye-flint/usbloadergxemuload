@@ -9,10 +9,14 @@
 #include <strings.h>
 #include <stdio.h>
 #include <dirent.h>
+#include <sys/stat.h>
 
 #include "RomList.h"
 #include "RomID.h"
 #include "settings/CRomConfig.h"
+#include "settings/CSettings.h"
+#include "settings/GameTitles.h"
+#include "settings/RomTitlesCache.h"
 #include "settings/SettingsEnums.h"
 #include "prompts/ProgressWindow.h"
 #include "language/gettext.h"
@@ -129,21 +133,61 @@ void RomList::LoadROMList(void)
 		        sys->name, (unsigned int)systemCount, sys->roms_path);
 	}
 
-	// Resolve each ROM's content-addressed game ID. ROMs that already have a
-	// sidecar XML (written by a previous boot or by ArtFetcher) are cheap — we
-	// just read <id>. ROMs lacking one must be hashed (a 32MB GBA ROM is ~1-2s
-	// off USB/SD), so pre-count them and drive a progress bar over that subset.
+	// Resolve each ROM's content-addressed game ID plus the two other values the
+	// list needs: display title and player count. With "Cache Titles" on these
+	// are persisted in RomTitlesCache.bin (next to the Wii TitlesCache), so a
+	// settled library needs neither a sidecar parse nor a hash on later boots.
+	// Covers key off the filename, so the list is fully served from the cache;
+	// the sidecar's richer metadata is only parsed when a game's banner is shown.
+	CRomTitlesCache cache;
+	const bool useCache = (Settings.CacheTitles != 0);
+	if (useCache)
+		cache.Load(Settings.titlestxt_path);
+
+	std::vector<u32> sizes(HeaderList.size(), 0);
+	std::vector<char> resolved(HeaderList.size(), 0);
+
+	// First pass: stat each ROM and serve cache hits. Pre-count only the ROMs
+	// that will actually hash (cache miss AND no sidecar) so the progress bar is
+	// sized to the slow subset. Hashing a 32MB GBA ROM is ~1-2s off USB/SD.
 	u32 toHash = 0;
 	for (u32 i = 0; i < HeaderList.size(); ++i)
-		if (!RomSidecarExists(HeaderList[i].path))
+	{
+		struct discHdr &header = HeaderList[i];
+
+		struct stat st;
+		if (stat(header.path, &st) == 0)
+			sizes[i] = (u32)st.st_size;
+
+		char id[7];
+		std::string title;
+		int players = 1;
+		if (useCache && cache.Lookup(header.path, sizes[i], id, title, players))
+		{
+			memcpy(header.id, id, 6); // id[6] is not null-terminated in the header
+			if (!title.empty())
+				snprintf(header.title, sizeof(header.title), "%s", title.c_str());
+			// Register id->players so the "players" sort works (it reads GameTitles).
+			GameTitles.SetGameTitle(id, header.title, TITLETYPE_DEFAULT, "NULL", -1, players);
+			cache.Add(header.path, sizes[i], id, header.title, players);
+			resolved[i] = 1;
+			continue;
+		}
+
+		if (!RomSidecarExists(header.path))
 			++toHash;
+	}
 
 	if (toHash > 0)
 		StartProgress(tr("Generating game IDs..."), "", "", false, false);
 
+	// Second pass: resolve whatever the cache couldn't (sidecar read, else hash).
 	u32 hashed = 0;
 	for (u32 i = 0; i < HeaderList.size(); ++i)
 	{
+		if (resolved[i])
+			continue;
+
 		struct discHdr &header = HeaderList[i];
 		const char *name = strrchr(header.path, '/');
 		name = name ? name + 1 : header.path;
@@ -151,12 +195,16 @@ void RomList::LoadROMList(void)
 		char id[7];
 		std::string sidecarTitle;
 		bool didHash = false;
-		if (ResolveRomGameID(header.path, name, id, &sidecarTitle, &didHash))
+		int players = 1;
+		if (ResolveRomGameID(header.path, name, id, &sidecarTitle, &didHash, &players))
 		{
 			memcpy(header.id, id, 6); // id[6] is not null-terminated
 			// Prefer the sidecar's canonical title over the raw filename.
 			if (!sidecarTitle.empty())
 				snprintf(header.title, sizeof(header.title), "%s", sidecarTitle.c_str());
+			GameTitles.SetGameTitle(id, header.title, TITLETYPE_DEFAULT, "NULL", -1, players);
+			if (useCache)
+				cache.Add(header.path, sizes[i], id, header.title, players);
 		}
 
 		if (didHash)
@@ -165,6 +213,13 @@ void RomList::LoadROMList(void)
 
 	if (toHash > 0)
 		ProgressStop();
+
+	// We appended ROM id->title/players rows to GameTitles above; restore the
+	// by-GameID ordering its binary-search GetTitle() relies on.
+	GameTitles.SortTitleList();
+
+	if (useCache)
+		cache.Save(Settings.titlestxt_path);
 
 	gprintf("LoadROMList: %u ROM(s) total (%u hashed)\n",
 	        (unsigned int)HeaderList.size(), (unsigned int)hashed);

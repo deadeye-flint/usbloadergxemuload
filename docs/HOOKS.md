@@ -88,6 +88,31 @@ class RomList {                                     // source/usbloader/RomList.
   exactly 6 bytes (no null terminator, so `disc_no` is not clobbered). See
   ROM_ARTWORK.md §11 / `RomID.cpp`.
 
+**Startup cache (`source/settings/RomTitlesCache.{h,cpp}`).** Resolving IDs by
+opening+parsing every sidecar XML on each boot is the dominant startup cost for a
+settled library. Mirroring the Wii list's `TitlesCache.bin`, when **Cache Titles**
+(`Settings.CacheTitles`) is ON `LoadROMList()` persists each ROM's `{id, title,
+players}` keyed by full path in `RomTitlesCache.bin` (same folder as the Wii cache,
+`Settings.titlestxt_path`), with a file-size validity token. A cache hit sets the
+`discHdr` with no sidecar open and no hash — the list (covers key off the filename)
+is fully served from the cache; the sidecar's richer metadata is only parsed when a
+game's banner is shown. Cache miss → resolve as before (`ResolveRomGameID`, now also
+returning `<input players>`) and append to the file. With caching OFF the old
+parse-every-boot behavior is unchanged (fine for small libraries).
+
+Each ROM's `id→title/players` is registered into `GameTitles` (followed by
+`SortTitleList()` to keep the binary-search `GetTitle()` invariant) so the *players*
+and *title* sorts work through the existing sort callbacks. This is **the same
+contract every source follows**, not a ROM-specific coupling: `GameTitles` is the
+shared id→title/players store that all sort callbacks read, and `GCGames` already
+does exactly this `SetGameTitle` + `SortTitleList` dance (`GCGames.cpp:278,348`).
+The *only* ROM-specific difference is the data source: GC/Wii IDs are real GameTDB
+IDs populated from `wiitdb.xml` by `LoadTitlesFromGameTDB()`, whereas ROM IDs are
+synthetic (CRC-derived, lowercase `a`–`e` prefix) and deliberately absent from
+GameTDB, so their title/players come from the per-ROM sidecar instead. (ROM rows
+thus also ride along into the Wii `TitlesCache.bin` on shutdown — the same way GC/Wii
+rows do; that is the cache's purpose, refreshed each list build.)
+
 `isRomFile()` is an extension allowlist for the four confirmed GX emulators:
 `sfc/smc/fig/swc`, `nes/fds/unf/unif/nez`, `gb/gbc/sgb/gba/agb`,
 `md/smd/gen/bin/sms/gg/sg`, plus `zip`.
@@ -355,8 +380,9 @@ whole-database downloads that never iterate per game id:
 | `menu/GameBrowseMenu.cpp/hpp` | ROM branch in `OpenClickedGame()`; 5th picker option; `DISP_ROMS` display-type + ROM icon on `homeBtn` | ✅ done |
 | `prompts/CheckboxPrompt.hpp` | `ShowSelectGames` macro extended with a 5th checkbox (`chbx5`) | ✅ done |
 | `GUI/LoadCoverImage.cpp` | +ROM filename-based cover lookup | ✅ done |
-| `usbloader/RomID.cpp/h` | **new** — CRC32→base-62 game ID (matches ArtFetcher GX byte-for-byte), per-ROM sidecar XML read/create. See ROM_ARTWORK.md §11 | ✅ done |
-| `usbloader/RomList.cpp` | `LoadROMList()` resolves each ROM's CRC-derived ID (sidecar read, else hash + minimal sidecar), progress bar, sidecar-title enrichment | ✅ done |
+| `usbloader/RomID.cpp/h` | **new** — CRC32→base-62 game ID (matches ArtFetcher GX byte-for-byte), per-ROM sidecar XML read/create; `ResolveRomGameID` also returns `<input players>` | ✅ done |
+| `settings/RomTitlesCache.cpp/h` | **new** — flat-binary `RomTitlesCache.bin` of per-ROM `{id,title,players}` (keyed by path, size-token invalidation), mirroring the Wii `TitlesCache.bin`; gated by `Settings.CacheTitles` | ✅ done |
+| `usbloader/RomList.cpp` | `LoadROMList()` resolves each ROM's CRC-derived ID (cache hit → no sidecar/hash; else sidecar read, else hash + minimal sidecar), progress bar, sidecar-title enrichment, `GameTitles` registration for sort | ✅ done |
 | `xml/GameTDB.cpp/hpp` | +`LoadGameXMLFile()` single-`<game>` sidecar mode (reuses all field getters incl. `GetSynopsis`) | ✅ done |
 | `prompts/gameinfo.cpp` | ROM branch loads `<rom basename>.xml` sidecar instead of `wiitdb.xml` | ✅ done |
 | `menu/GameBrowseMenu.cpp` | region label suppressed for `TYPE_GAME_ROM` (synthetic ID has no region substructure) | ✅ done |

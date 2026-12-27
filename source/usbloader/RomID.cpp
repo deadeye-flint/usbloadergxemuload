@@ -184,10 +184,13 @@ static bool CopyValidID(const char *src, char *out)
 }
 
 bool ResolveRomGameID(const char *rompath, const char *rom_filename,
-					  char *id, std::string *sidecarTitle, bool *hashed)
+					  char *id, std::string *sidecarTitle, bool *hashed,
+					  int *players)
 {
 	if (hashed)
 		*hashed = false;
+	if (players)
+		*players = 1;
 
 	char xmlpath[260];
 	if (!RomSidecarPath(rompath, xmlpath, sizeof(xmlpath)))
@@ -203,6 +206,13 @@ bool ResolveRomGameID(const char *rompath, const char *rom_filename,
 			pugi::xml_node game = doc.child("game");
 			if (sidecarTitle)
 				ReadSidecarTitle(game, *sidecarTitle);
+			if (players)
+			{
+				// GameTDB schema (ArtFetcher follows it): <input players="N">.
+				int p = game.child("input").attribute("players").as_int();
+				if (p > 0)
+					*players = p;
+			}
 			if (CopyValidID(game.child_value("id"), id))
 				return true;
 		}

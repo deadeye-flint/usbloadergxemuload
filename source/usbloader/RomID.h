@@ -51,9 +51,12 @@ void RomArtName(const char *rompath, char *out, size_t outsz);
 //!  - If absent, hash the ROM, synthesize the ID and write a MINIMAL sidecar.
 //! *hashed (if non-null) is set true when the ROM had to be hashed (for
 //! progress accounting). rom_filename is the bare dir-entry name.
+//! *players (if non-null) receives the sidecar's <input players=".."> count,
+//! or 1 when absent / the ROM had to be hashed.
 //! Returns false only on a hard failure (id left untouched).
 bool ResolveRomGameID(const char *rompath, const char *rom_filename,
-                      char *id, std::string *sidecarTitle, bool *hashed);
+                      char *id, std::string *sidecarTitle, bool *hashed,
+                      int *players = NULL);
 
 //! Does a ROM already have a sidecar XML? (cheap pre-count for the progress bar)
 bool RomSidecarExists(const char *rompath);

@@ -1,0 +1,129 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "RomTitlesCache.h"
+#include "gecko.h"
+
+// Bumped if the record layout changes; a mismatch discards the whole file.
+#define ROM_CACHE_VERSION 1
+
+void CRomTitlesCache::CachePath(const char *dir, std::string &out)
+{
+	out = dir ? dir : "";
+	if (out.empty() || out[out.size() - 1] != '/')
+		out += '/';
+	out += "RomTitlesCache.bin";
+}
+
+void CRomTitlesCache::Load(const char *dir)
+{
+	Old.clear();
+	New.clear();
+	dirty = false;
+
+	std::string path;
+	CachePath(dir, path);
+
+	FILE *f = fopen(path.c_str(), "rb");
+	if (!f)
+		return;
+
+	u32 version = 0;
+	u32 count = 0;
+	if (fread(&version, 1, 4, f) != 4 || version != ROM_CACHE_VERSION ||
+		fread(&count, 1, 4, f) != 4)
+	{
+		fclose(f);
+		return;
+	}
+
+	for (u32 i = 0; i < count; ++i)
+	{
+		RomCacheEntry e;
+		if (fread(&e, 1, sizeof(e), f) != sizeof(e))
+			break;
+		e.Path[sizeof(e.Path) - 1] = '\0';
+		e.GameID[sizeof(e.GameID) - 1] = '\0';
+		e.Title[sizeof(e.Title) - 1] = '\0';
+		Old[e.Path] = e;
+	}
+
+	fclose(f);
+
+	gprintf("RomTitlesCache: loaded %u entry(s) from '%s'\n",
+	        (unsigned int)Old.size(), path.c_str());
+}
+
+bool CRomTitlesCache::Lookup(const char *rompath, u32 size, char *id, std::string &title, int &players)
+{
+	if (!rompath)
+		return false;
+
+	std::map<std::string, RomCacheEntry>::iterator it = Old.find(rompath);
+	if (it == Old.end() || it->second.Size != size)
+		return false;
+
+	memcpy(id, it->second.GameID, 6);
+	id[6] = '\0';
+	title = it->second.Title;
+	players = it->second.Players > 0 ? it->second.Players : 1;
+	return true;
+}
+
+void CRomTitlesCache::Add(const char *rompath, u32 size, const char *id, const char *title, int players)
+{
+	if (!rompath || !id)
+		return;
+
+	RomCacheEntry e;
+	memset(&e, 0, sizeof(e));
+	snprintf(e.Path, sizeof(e.Path), "%s", rompath);
+	snprintf(e.GameID, sizeof(e.GameID), "%s", id);
+	snprintf(e.Title, sizeof(e.Title), "%s", title ? title : "");
+	e.Players = players > 0 ? players : 1;
+	e.Size = size;
+
+	New.push_back(e);
+
+	// Dirty if this ROM is new, resized, or its id/title/players changed.
+	std::map<std::string, RomCacheEntry>::iterator it = Old.find(rompath);
+	if (it == Old.end() || it->second.Size != e.Size ||
+		memcmp(it->second.GameID, e.GameID, sizeof(e.GameID)) != 0 ||
+		it->second.Players != e.Players ||
+		strncmp(it->second.Title, e.Title, sizeof(e.Title)) != 0)
+	{
+		dirty = true;
+	}
+}
+
+void CRomTitlesCache::Save(const char *dir)
+{
+	// A smaller current set than the loaded one means ROMs were removed.
+	if (New.size() != Old.size())
+		dirty = true;
+
+	if (!dirty)
+		return;
+
+	std::string path;
+	CachePath(dir, path);
+
+	FILE *f = fopen(path.c_str(), "wb");
+	if (!f)
+	{
+		gprintf("RomTitlesCache: failed to write '%s'\n", path.c_str());
+		return;
+	}
+
+	u32 version = ROM_CACHE_VERSION;
+	u32 count = New.size();
+	fwrite(&version, 1, 4, f);
+	fwrite(&count, 1, 4, f);
+	for (u32 i = 0; i < count; ++i)
+		fwrite(&New[i], 1, sizeof(RomCacheEntry), f);
+
+	fclose(f);
+
+	gprintf("RomTitlesCache: wrote %u entry(s) to '%s'\n",
+	        (unsigned int)count, path.c_str());
+}
