@@ -4,7 +4,7 @@
 #include <map>
 #include <vector>
 #include <string>
-#include <gctypes.h>
+#include <gccore.h> // u32, ATTRIBUTE_PACKED
 
 //! On-disk cache of the per-ROM metadata that the ROM launcher needs at list
 //! build time: the content-addressed game ID, the display title, and the player
