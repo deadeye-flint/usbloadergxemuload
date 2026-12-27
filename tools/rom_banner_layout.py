@@ -352,7 +352,7 @@ def _clean_banner_brlyt(b):
         material=mat[src_tex], vertex_white=True)
     children = [
         img("P_Screenshot", "Screenshot.tpl", (0, 0, 0),       (608, 456)),
-        img("P_Logo",       "Gamelogo.tpl",   (-114, 78, 0),   (240, 180)),
+        img("P_Logo",       "Gamelogo.tpl",   (-124, 108, 0),  (240, 180)),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
         b.build_solid_rect("P_RateBg",    (195, -63, 0),  (18, 62),  (0, 0, 0, 255)),
         img("P_Players",    "Players.tpl",    (195, -63, 0),   (16, 60)),
@@ -384,9 +384,9 @@ def _banner_start_brlan():
         brlan.Channel(brlan.T_Y, [(0, 0.0, 0.0), (SHOT_PAN_END, 112.0, 0.0)])])])
     # P_Logo: tx from off the left edge, slight overshoot past the final x, settle.
     logo = brlan.Animator("P_Logo", [brlan.Tag(brlan.RLPA, [
-        brlan.Channel(brlan.T_X, [(0, -440.0, 0.0), (LOGO_IN_PEAK, -94.0, 0.0),
-                                  (LOGO_IN_END, -114.0, 0.0),
-                                  (SHOT_PAN_END, -114.0, 0.0)])])])
+        brlan.Channel(brlan.T_X, [(0, -440.0, 0.0), (LOGO_IN_PEAK, -104.0, 0.0),
+                                  (LOGO_IN_END, -124.0, 0.0),
+                                  (SHOT_PAN_END, -124.0, 0.0)])])])
     return brlan.build(SHOT_PAN_END, [screenshot, logo], loop=False)
 
 
