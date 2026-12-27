@@ -384,9 +384,13 @@ def _clean_banner_brlyt(b, variant="base"):
         "HBPic", name, translate=T, size=size, scale=(1.0, 1.0),
         material=mat[src_tex], vertex_white=True)
     screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (608, 456))
-    top = [
+    # Content that sits UNDER the TV effect (so it reads as part of the "screen").
+    content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
+    ]
+    # Rating/players stay ON TOP of the effect so they remain crisp/legible.
+    ui = [
         b.build_solid_rect("P_RateBg",    (195, -63, 0),  (18, 62),  (0, 0, 0, 255)),
         img("P_Players",    "Players.tpl",    (195, -63, 0),   (16, 60)),
         img("P_Rating",     "Rating.tpl",     (240, -63, 0),   (48, 60)),
@@ -416,7 +420,8 @@ def _clean_banner_brlyt(b, variant="base"):
             fx("P_Gradient", m_grd, GRADIENT_ALPHA),
             fx("P_Vignette", m_vig, VIGNETTE_ALPHA),
         ]
-    children = [screenshot] + effect + top
+    # z-order: screenshot (back) -> cover/emu -> TV effect -> rating/players (front)
+    children = [screenshot] + content + effect + ui
     # 4) strip the stock tree and install our flat children under RootPane
     b.strip_children("RootPane")
     b.insert_children(children, "RootPane")
