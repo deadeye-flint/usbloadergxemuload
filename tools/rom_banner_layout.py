@@ -382,7 +382,9 @@ GRID_ALPHA = 41           # dot-matrix grid overlay (~16%)
 GRID_CELL = 6             # biggridpatttern is 6x6 -> tile at native 6px cells
 SHIMMER_ALPHA = 70
 SHIMMER_AMP = 0.225       # ping-pong travel (texture-heights, +/-)
-SHIMMER_CYCLES = 2        # down-up cycles per loop
+SHIMMER_CYCLES = 2        # down-up cycles per period
+SHIMMER_PERIOD = 900      # frames per full ping-pong (speed = 4*CYC*AMP/PERIOD);
+                          # 900 = 1/3 the original 300-frame speed, same travel
 NOISE_STEP = 4            # swap the noise frame every N frames
 NOISE_SEED = 0xC0FFEE
 TV_LOOP = 300             # effect loop length (frames)
@@ -482,8 +484,11 @@ def _effect_anims(brlan, variant, loop_len):
                           index=0)])], is_material=True)
         return [noise, grad]
     if variant == "dmg":
-        segs = 2 * SHIMMER_CYCLES   # vertical ping-pong triangle wave (texture ty)
-        keys = [(loop_len * i // segs, -SHIMMER_AMP if i % 2 == 0 else SHIMMER_AMP, 0.0)
+        # vertical ping-pong triangle (texture ty) over a fixed SHIMMER_PERIOD, so
+        # the speed is the same in the Start set (which plays only its first frames)
+        # and the Loop set (frame_count == SHIMMER_PERIOD, seamless).
+        segs = 2 * SHIMMER_CYCLES
+        keys = [(SHIMMER_PERIOD * i // segs, -SHIMMER_AMP if i % 2 == 0 else SHIMMER_AMP, 0.0)
                 for i in range(segs + 1)]
         shim = brlan.Animator("P_Shimmer", [brlan.Tag(brlan.RLTS, [
             brlan.Channel(0x01, keys, index=0)])], is_material=True)
@@ -513,7 +518,9 @@ def _banner_loop_brlan(variant):
     if variant not in EFFECT_TEX:
         return None
     import brlan
-    return brlan.build(TV_LOOP, _effect_anims(brlan, variant, TV_LOOP),
+    # dmg loops over the full shimmer ping-pong so it stays seamless at 1/3 speed.
+    loop_len = SHIMMER_PERIOD if variant == "dmg" else TV_LOOP
+    return brlan.build(loop_len, _effect_anims(brlan, variant, loop_len),
                        loop=True, palette_names=_effect_palette(variant))
 
 
