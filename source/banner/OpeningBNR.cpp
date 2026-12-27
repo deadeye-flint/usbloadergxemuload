@@ -599,6 +599,34 @@ static u8 *LoadRomArtPng(const discHdr *header, const std::string &folder, u32 *
 	return data;
 }
 
+// The icon's T_Gamelogo textbox has no auto-wrap and only fits a handful of
+// 14px glyphs across the 128px tile, so a long game name bleeds off the sides.
+// Textbox::Draw does honour embedded '\n' (per-line widths + frameHeight), so
+// split a long title into two balanced lines at the word boundary nearest the
+// midpoint (hard-split only when there's no space). Short titles pass through.
+static std::string WrapIconTitle(const char *title)
+{
+	std::string t = title ? title : "";
+	const size_t kMaxLine = 16;            // ~glyph budget for 14px across a 128px tile
+	if (t.size() <= kMaxLine)
+		return t;
+
+	// Find the space closest to the midpoint so the two lines stay balanced.
+	size_t mid = t.size() / 2;
+	size_t best = std::string::npos;
+	for (size_t off = 0; off <= mid; off++)
+	{
+		if (mid >= off && mid - off > 0 && t[mid - off] == ' ') { best = mid - off; break; }
+		if (mid + off < t.size() && t[mid + off] == ' ') { best = mid + off; break; }
+	}
+
+	if (best != std::string::npos)
+		t[best] = '\n';                    // replace the chosen space with a line break
+	else
+		t.insert(mid, "\n");               // no space: hard split at the midpoint
+	return t;
+}
+
 CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 {
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
@@ -706,7 +734,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	{
 		// No logo art, or it failed to decode (bad/empty file): show the game name
 		// as text and hide the image pane so its template texture never bleeds.
-		newBanner->SetIconText("T_Gamelogo", GameTitles.GetTitle(header));
+		newBanner->SetIconText("T_Gamelogo", WrapIconTitle(GameTitles.GetTitle(header)).c_str());
 		newBanner->SetIconPaneVisible("P_Gamelogo", false);
 	}
 
