@@ -127,6 +127,9 @@ def parse_pane(magic, d, mat1, texs):
         ti = read_mat_tex_index(mat1, mi)
         if ti is not None and ti < len(texs):
             out["tex"] = texs[ti]
+        else:
+            # texture-less material -> solid fill from vertex_colors[0] (RGBA)
+            out["fill"] = list(d[0x4C:0x50])
     elif magic == b"txt1":
         # txt1 extra starts at the common-header end (0x4C): text_alignment u8 @+8,
         # font_size f32 @+24 (see rom_icon_build.make_txt / Textbox::Header).
@@ -168,25 +171,33 @@ def extract_member(bnr_path, member_name):
 # ---------------------------------------------------------------------------
 # emit HTML
 # ---------------------------------------------------------------------------
-def build_model(bnr_path, tex_pngs=None):
-    files = extract_member(bnr_path, "icon.bin")
-    brlyt = next(v for k, v in files.items() if k.endswith("icon.brlyt"))
-    brlan_raw = next(v for k, v in files.items() if k.endswith("icon.brlan"))
-    layout = parse_brlyt(brlyt)
-    anim = brlan.parse(brlan_raw)
-    # How CreateROMIcon loads each texture (source/banner/OpeningBNR.cpp):
-    #   SetIconPngImage        -> stretch to fill the pane (ignores aspect)
-    #   SetIconPngImageAspect  -> letterbox/pillarbox, preserving aspect ("contain")
-    #   SetIconPngImageCropped -> crop to the pane aspect, preserving aspect ("cover")
-    # Logo/console are aspect-preserved (contain); screenshot/title are cropped
-    # (cover); anything else stretches to fill.
-    ASPECT_TEX = {"Gamelogo.tpl", "Console.tpl"}
-    COVER_TEX = {"Screenshot.tpl", "Title.tpl"}
-    # Default sample strings for the fallback text panes (the real text is set at
-    # runtime via SetIconText -> GameTitles.GetTitle / console name). A long game
-    # name is the default so clipping against the 128px tile is visible; editable
-    # in the page.
-    SAMPLE = {"T_Gamelogo": "Metroid Fusion (D, F, E)", "T_Console": "SNES"}
+def build_model(bnr_path, tex_pngs=None, member="icon"):
+    # fit per runtime texture (SetBannerPngImage* in OpeningBNR.cpp):
+    #   cover  = crop to pane aspect (SetBannerPngImageCropped)
+    #   aspect = letterbox/pillarbox (SetBannerPngImageAspect)
+    #   fill   = stretch (default)
+    if member == "banner":
+        files = extract_member(bnr_path, "banner.bin")
+        brlyt = next(v for k, v in files.items() if k.endswith("banner.brlyt"))
+        layout = parse_brlyt(brlyt)
+        # Phase A is static (no brlan authored yet); render brlyt values as-is.
+        anim = {"frame_count": 1, "loop": False, "animators": [], "palettes": []}
+        canvas = {"w": 608, "h": 456}
+        ASPECT_TEX = {"Gamelogo.tpl", "EmuLogo.tpl"}
+        COVER_TEX = {"Screenshot.tpl"}
+        SAMPLE = {"P_RateLabel": "PEGI"}
+    else:
+        files = extract_member(bnr_path, "icon.bin")
+        brlyt = next(v for k, v in files.items() if k.endswith("icon.brlyt"))
+        brlan_raw = next(v for k, v in files.items() if k.endswith("icon.brlan"))
+        layout = parse_brlyt(brlyt)
+        anim = brlan.parse(brlan_raw)
+        canvas = {"w": 128, "h": 96}
+        ASPECT_TEX = {"Gamelogo.tpl", "Console.tpl"}
+        COVER_TEX = {"Screenshot.tpl", "Title.tpl"}
+        # Default sample strings for the fallback text panes (real text set at
+        # runtime). A long game name is the default so clipping is visible.
+        SAMPLE = {"T_Gamelogo": "Metroid Fusion (D, F, E)", "T_Console": "SNES"}
     for p in layout["panes"]:
         tex = p.get("tex")
         p["fit"] = "aspect" if tex in ASPECT_TEX else ("cover" if tex in COVER_TEX else "fill")
@@ -211,7 +222,7 @@ def build_model(bnr_path, tex_pngs=None):
             tex_images[name] = "data:image/png;base64," + base64.b64encode(fh.read()).decode()
     return {
         "source": os.path.basename(bnr_path),
-        "canvas": {"w": 128, "h": 96},
+        "canvas": canvas,
         "frame_count": anim["frame_count"],
         "loop": bool(anim["loop"]),
         "panes": layout["panes"],
@@ -523,6 +534,13 @@ function draw(f) {
     const img = IMAGES[p.name] || TEX_IMAGES[activeTex(p, f)];
     const tk = TRACKS[p.name] || {};
     const scrolls = !!(tk.texTx || tk.texTy);
+    if (!img && p.fill) {                     // texture-less pane: solid vertex fill
+      ctx.globalAlpha = a * (p.fill[3] / 255);
+      ctx.fillStyle = `rgb(${p.fill[0]},${p.fill[1]},${p.fill[2]})`;
+      ctx.fillRect(cx - w/2, cy - h/2, w, h);
+      ctx.globalAlpha = 1;
+      continue;
+    }
     if (p.kind === 'txt1') {
       drawText(p, cx, cy, w, h, a);
     } else if (img && img.complete && img.naturalWidth && scrolls) {
@@ -683,12 +701,14 @@ def main():
     argv = sys.argv[1:]
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__); sys.exit(0 if argv else 1)
-    bnr_path, out, tex_pngs = None, None, {}
+    bnr_path, out, tex_pngs, member = None, None, {}, "icon"
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "-o":
             out = argv[i + 1]; i += 2
+        elif a == "--member":                    # icon (default) | banner
+            member = argv[i + 1]; i += 2
         elif a == "--tex":                       # --tex NAME=path.png  (repeatable)
             name, path = argv[i + 1].split("=", 1)
             tex_pngs[name] = path; i += 2
@@ -712,7 +732,7 @@ def main():
         base = os.path.splitext(os.path.basename(bnr_path))[0]
         out = os.path.join(tempfile.gettempdir(), base + ".preview.html")
 
-    model = build_model(bnr_path, tex_pngs)
+    model = build_model(bnr_path, tex_pngs, member)
     html = (HTML
             .replace("__MODEL__", json.dumps(model))
             .replace("__SOURCE__", model["source"]))
