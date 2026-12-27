@@ -124,7 +124,7 @@ void Texture::LoadTextureData(const u8 *data, u16 width, u16 height, u8 fmt)
 	// GX_InitTexObj defaults both filters to GX_LINEAR, which bilinearly smooths
 	// runtime-injected art (e.g. ROM screenshots) when GX scales it up to the pane.
 	// Force nearest-neighbour to preserve the native pixel look.
-	GX_InitTexObjFilter(&texobj, GX_NEAR, GX_NEAR);
+	GX_InitTexObjFilterMode(&texobj, GX_NEAR, GX_NEAR);
 }
 
 void Texture::Apply(u8 &tlutName, u8 map_id, u8 wrap_s, u8 wrap_t) const
