@@ -387,6 +387,9 @@ SHIMMER_PERIOD = 900      # frames per full ping-pong (speed = 4*CYC*AMP/PERIOD)
                           # 900 = 1/3 the original 300-frame speed, same travel
 NOISE_STEP = 4            # swap the noise frame every N frames
 NOISE_SEED = 0xC0FFEE
+NOISE_TILE = (3.0, 2.0)   # noise tiling: 3x horizontal, 2x vertical (finer grain)
+NOISE_HEIGHT = 346        # noise covers only the top band (the visible screenshot
+                          # region; the screenshot settles with its bottom at ~344px)
 TV_LOOP = 300             # effect loop length (frames)
 GRADIENT_SCROLL = 1.0     # texture-heights scrolled per loop (seamless under REPEAT)
 
@@ -438,8 +441,14 @@ def _clean_banner_brlyt(b, variant="base"):
             m_eff = b.append_material_textured("P_Effect", tex("Noise0.tpl"), wrap=rep)
             m_grd = b.append_material_textured("P_Gradient", tex("Gradient.tpl"), wrap=rep)
             m_vig = b.append_material_textured("P_Vignette", tex("Vignette.tpl"), wrap=clamp)
+            # noise: 3x2 tiling, confined to the top NOISE_HEIGHT band (top-anchored:
+            # centre y = 228 - H/2 puts the pane's top edge at the canvas top).
             effect = [
-                fx("P_Effect", m_eff, EFFECT_ALPHA, ts=2.0),   # noise, UV 0..2 = 2x2 tile
+                b.clone_pane("HBPic", "P_Effect",
+                             translate=(0, 228 - NOISE_HEIGHT / 2, 0),
+                             size=(608, NOISE_HEIGHT), scale=(1.0, 1.0),
+                             material=m_eff, vertex_white=True,
+                             alpha=EFFECT_ALPHA, tex_scale=NOISE_TILE),
                 fx("P_Gradient", m_grd, GRADIENT_ALPHA),
                 fx("P_Vignette", m_vig, VIGNETTE_ALPHA),
             ]
