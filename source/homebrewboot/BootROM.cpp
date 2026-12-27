@@ -7,6 +7,7 @@
 #include "BootHomebrew.h"
 #include "settings/CRomConfig.h"
 #include "FileOperations/fileops.h"
+#include "banner/BannerAsync.h"
 #include "gecko.h"
 
 int BootROM(struct discHdr *header)
@@ -30,6 +31,18 @@ int BootROM(struct discHdr *header)
 		gprintf("BootROM: failed to load emulator DOL '%s'\n", sys->dol);
 		return -1;
 	}
+
+	// The emulator DOL is copied to EXECUTE_ADDR (0x92000000), which lies *inside*
+	// the live CMEM2Alloc general-purpose heap (base ~0x90200000 .. ~0x93200000).
+	// In channel/banner view the BannerAsync thread is still running CreateROMIcon
+	// and allocating from that same MEM2 region; if we memcpy the DOL over it while
+	// it is mid-build, the copied code bytes smash the allocator's SBlock headers /
+	// free-list pointers and the thread's next allocate() dereferences a wild
+	// pointer. (ExitApp(), which stops this thread, otherwise only runs later inside
+	// BootHomebrewFromMem — too late.) Halt the thread first so it finishes its
+	// current icon and goes idle before we touch MEM2. List view never starts this
+	// thread, which is why the crash only shows up launching from channel view.
+	BannerAsync::HaltThread();
 
 	FreeHomebrewBuffer();
 	CopyHomebrewMemory(buffer, 0, filesize);
