@@ -130,6 +130,14 @@ def parse_pane(magic, d, mat1, texs):
         else:
             # texture-less material -> solid fill from vertex_colors[0] (RGBA)
             out["fill"] = list(d[0x4C:0x50])
+        # UV tiling: max texcoord s/t > 1 means the texture repeats (REPEAT wrap),
+        # e.g. tv noise 2x2 or the dmg grid's 6px cells. Draw it tiled, not stretched.
+        if d[0x5E] >= 1 and len(d) >= 0x80:
+            ss = [struct.unpack_from(">ff", d, 0x60 + i * 8) for i in range(4)]
+            max_s = max(abs(s) for s, _ in ss)
+            max_t = max(abs(t) for _, t in ss)
+            if max_s > 1.001 or max_t > 1.001:
+                out["tile"] = [max_s, max_t]
     elif magic == b"txt1":
         # txt1 extra starts at the common-header end (0x4C): text_alignment u8 @+8,
         # font_size f32 @+24 (see rom_icon_build.make_txt / Textbox::Header).
@@ -476,6 +484,18 @@ function drawScroll(img, cx, cy, w, h, offX, offY) {
   ctx.restore();
 }
 
+// Tile a texture tx*ty times across the pane (REPEAT wrap, UV 0..tx/0..ty), e.g.
+// the dmg grid's 6px cells or the tv noise 2x2. Partial edge tiles are clipped.
+function drawTiled(img, cx, cy, w, h, tx, ty) {
+  const cw = w / tx, ch = h / ty;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(cx - w/2, cy - h/2, w, h); ctx.clip();
+  for (let j = 0; j < Math.ceil(ty); j++)
+    for (let i = 0; i < Math.ceil(tx); i++)
+      ctx.drawImage(img, cx - w/2 + i*cw, cy - h/2 + j*ch, cw, ch);
+  ctx.restore();
+}
+
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const CW = MODEL.canvas.w, CH = MODEL.canvas.h;
 let ZOOM = 6;
@@ -550,6 +570,8 @@ function draw(f) {
       drawText(p, cx, cy, w, h, a);
     } else if (img && img.complete && img.naturalWidth && scrolls) {
       drawScroll(img, cx, cy, w, h, s.texTx, s.texTy);   // RLTS texture scroll
+    } else if (img && img.complete && img.naturalWidth && p.tile) {
+      drawTiled(img, cx, cy, w, h, p.tile[0], p.tile[1]); // UV>1 REPEAT tiling
     } else if (img && img.complete && img.naturalWidth) {
       if (p.fit === 'aspect') {
         // letterbox/pillarbox, preserving aspect -- SetIconPngImageAspect
