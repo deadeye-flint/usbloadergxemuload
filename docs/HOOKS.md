@@ -62,37 +62,53 @@ instead of a hardcoded path.
 
 ## 3. Game list population — IMPLEMENTED
 
-**File:** `source/usbloader/GameList.cpp` / `.h`
+**File:** `source/usbloader/RomList.cpp` / `.h` (extracted from `GameList`)
 
-ROM headers are kept in their **own member vector**, not mixed into `FullGameList`:
+ROM headers live in their **own singleton**, `RomList` — a peer of `GCGames` and
+`Channels`, not mixed into `GameList`'s `FullGameList`:
 ```cpp
-std::vector<struct discHdr> RomHeaderList;   // in GameList
-void GameList::InternalReadROMList();         // protected
-static bool GameList::isRomFile(const char *filename);
+class RomList {                                     // source/usbloader/RomList.h
+    static RomList *Instance();
+    std::vector<struct discHdr> & GetHeaders(void); // lazy-loads on first access
+    void LoadROMList(void);                         // dir scan + ID resolution
+    void clear(void);
+    static bool isRomFile(const char *filename);
+};
 ```
 
-`InternalReadROMList()` iterates `RomConfig` systems and `opendir`/`readdir` each
+`LoadROMList()` iterates `RomConfig` systems and `opendir`/`readdir` each
 `roms_path`. For each file passing `isRomFile()` it builds a synthetic `discHdr`:
 - `type = TYPE_GAME_ROM`
-- `title` = filename without extension
+- `title` = filename without extension (replaced by the sidecar `<title>` if one
+  exists — but note **art is looked up by filename, not title**; see §6)
 - `path` = full path to the ROM file (stored **directly in `header->path`** — no
   separate path list; `BootROM` reads it back from there)
-- `id[6]` = 2-char uppercase system prefix + 4 hex digits (e.g. `"SN0000"`), unique
-  within a session, written as exactly 6 bytes (no null terminator, so `disc_no` is
-  not clobbered)
+- `id[6]` = CRC32-derived base-62 game ID from `ResolveRomGameID` (reads the sidecar
+  `<id>` if present, else hashes the ROM and writes a minimal sidecar). Written as
+  exactly 6 bytes (no null terminator, so `disc_no` is not clobbered). See
+  ROM_ARTWORK.md §11 / `RomID.cpp`.
 
 `isRomFile()` is an extension allowlist for the four confirmed GX emulators:
 `sfc/smc/fig/swc`, `nes/fds/unf/unif/nez`, `gb/gbc/sgb/gba/agb`,
 `md/smd/gen/bin/sms/gg/sg`, plus `zip`.
 
-**Deviation from original sketch:** population is **not** called from `ReadGameList()`,
-and there are **no guards added to `InternalFilterList()`**. Instead `RomHeaderList`
-is lazy-loaded inside `GetGameListHeaders()` when `LoaderMode & MODE_ROMS` is set —
-exactly how `MODE_GCGAMES`, `MODE_NANDCHANNELS`, `MODE_EMUCHANNELS` pull from their
-own external lists. That mode-gated lazy-load *is* the filter guard; ROM entries flow
-through `InternalFilterList()` identically to GameCube entries (no per-type special
-casing). This keeps synthetic ROM headers out of the Wii header cache and the
-partition bookkeeping (`GamePartitionList`).
+**Refactor (commit `1c697aa3`):** this was originally `RomHeaderList` +
+`InternalReadROMList()` + `isRomFile()` *inside* `GameList`. It was extracted into
+the `RomList` singleton so the ROM source matches how the other non-Wii sources are
+structured — `GCGames` and `Channels` each own their list and `GameList` only
+*queries* them. `GameList::GetGameListHeaders()` merges
+`RomList::Instance()->GetHeaders()` when `LoaderMode & MODE_ROMS` is set, exactly as
+it pulls `GCGames`/`Channels` headers for their modes. `GetHeaders()` lazy-loads on
+first access (like `GCGames::GetHeaders()`), so that mode-gated merge is still the
+only trigger — population is **not** called from `ReadGameList()`, and there are **no
+guards in `InternalFilterList()`**. The full-refresh sites that clear
+`GCGames`/`Channels` (`GameBooter` teardown, `FeatureSettingsMenu` reset paths) now
+clear/destroy `RomList` too; `GameList::clear()` no longer touches ROMs.
+
+ROM entries flow through `InternalFilterList()` identically to GameCube entries (no
+per-type special casing). Keeping them in their own owner keeps synthetic ROM headers
+out of the Wii header cache and the partition bookkeeping (`GamePartitionList`), and
+leaves `GameList` Wii-disc-only.
 
 `GameTitles.GetTitle(discHdr*)` already falls back to `header->title` for IDs not in
 GameTDB, so ROM names render and name-sort correctly with no extra work.
@@ -209,8 +225,12 @@ int BootROM(struct discHdr *header)
 A ROM branch at the **top** of `LoadCoverImage()` returns early for
 `TYPE_GAME_ROM` (the GameTDB-ID lookup can't match a synthetic ROM id anyway).
 Lookup order:
-1. Emulator art folder for `header->title`, selected by `Settings.RomImageType`
-   (cover / artwork / screenshot — see `RomArtPaths.cpp`, ROM_ARTWORK.md §7).
+1. Emulator art folder for the ROM **filename** (via `RomArtName(header->path)`, not
+   `header->title`), selected by `Settings.RomImageType` (cover / artwork / screenshot
+   — see `RomArtPaths.cpp`, ROM_ARTWORK.md §7). Art is keyed by filename because
+   `header->title` may hold a prettier sidecar `<title>`, whereas ArtFetcher GX names
+   every PNG after the ROM filename (commit `af3092d5`). The same `RomArtName` key is
+   used by the detail banner (`OpeningBNR.cpp`).
 2. Generic `nocover.png` / `nocoverFlat.png` — same as the Wii/GC modes (and the
    3D box view substitutes `nocoverFull.png` via `BoxCover`). ROMs deliberately
    have no per-system cover fallback (the channel-icon view has its own dedicated
@@ -329,13 +349,14 @@ whole-database downloads that never iterate per game id:
 | `settings/SettingsEnums.h` | +`TYPE_GAME_ROM`, `MODE_ROMS`, `DISP_ROMS` | ✅ done |
 | `themes/filelist.h` | +`menu_button_rom(.png/_over.png)` include + resource table rows | ✅ done |
 | `settings/CRomConfig.cpp/h` | **new** — parses `roms.conf`; global instance `RomConfig` | ✅ done |
-| `usbloader/GameList.cpp/h` | +`RomHeaderList`, `InternalReadROMList()`, `isRomFile()`; lazy-loaded in `GetGameListHeaders()` under `MODE_ROMS` | ✅ done |
+| `usbloader/RomList.cpp/h` | **new** — `RomList` singleton (peer of `GCGames`/`Channels`) owning the ROM `discHdr` list; `LoadROMList()` scan, lazy `GetHeaders()`, `isRomFile()`. `GameList::GetGameListHeaders()` merges it under `MODE_ROMS` | ✅ done |
+| `usbloader/GameList.cpp/h` | ROM ownership **removed** (extracted to `RomList`); `GetGameListHeaders()` queries `RomList::Instance()->GetHeaders()` under `MODE_ROMS` | ✅ done |
 | `homebrewboot/BootROM.cpp/h` | **new** — ROM launch via argv | ✅ done |
 | `menu/GameBrowseMenu.cpp/hpp` | ROM branch in `OpenClickedGame()`; 5th picker option; `DISP_ROMS` display-type + ROM icon on `homeBtn` | ✅ done |
 | `prompts/CheckboxPrompt.hpp` | `ShowSelectGames` macro extended with a 5th checkbox (`chbx5`) | ✅ done |
 | `GUI/LoadCoverImage.cpp` | +ROM filename-based cover lookup | ✅ done |
 | `usbloader/RomID.cpp/h` | **new** — CRC32→base-62 game ID (matches ArtFetcher GX byte-for-byte), per-ROM sidecar XML read/create. See ROM_ARTWORK.md §11 | ✅ done |
-| `usbloader/GameList.cpp` | `InternalReadROMList()` resolves each ROM's CRC-derived ID (sidecar read, else hash + minimal sidecar), progress bar, sidecar-title enrichment (replaces old FNV title hash) | ✅ done |
+| `usbloader/RomList.cpp` | `LoadROMList()` resolves each ROM's CRC-derived ID (sidecar read, else hash + minimal sidecar), progress bar, sidecar-title enrichment | ✅ done |
 | `xml/GameTDB.cpp/hpp` | +`LoadGameXMLFile()` single-`<game>` sidecar mode (reuses all field getters incl. `GetSynopsis`) | ✅ done |
 | `prompts/gameinfo.cpp` | ROM branch loads `<rom basename>.xml` sidecar instead of `wiitdb.xml` | ✅ done |
 | `menu/GameBrowseMenu.cpp` | region label suppressed for `TYPE_GAME_ROM` (synthetic ID has no region substructure) | ✅ done |

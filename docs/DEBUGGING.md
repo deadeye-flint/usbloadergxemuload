@@ -56,15 +56,15 @@ With file logging on, a session produces this trace (in order):
 | `CRomConfig::Load: parsed N system(s) from '<path>'` | how many `[sections]` were read |
 | `CRomConfig::Load:   [name] dol='...' roms='...'` | one line per parsed system — confirms parser saw what you expect |
 
-### 2. List building — `source/usbloader/GameList.cpp` (`InternalReadROMList`)
+### 2. List building — `source/usbloader/RomList.cpp` (`LoadROMList`)
 
 | Message | Meaning |
 |---------|---------|
-| `InternalReadROMList: N system(s) configured` | did the config survive into the list build |
-| `InternalReadROMList: system N skipped (no roms path)` | a section had no `roms=` entry |
-| `InternalReadROMList: [name] could not open dir '<path>'` | the ROM folder doesn't exist / wrong device |
-| `InternalReadROMList: [name] found N ROM(s) in '<path>'` | per-system count (0 = dir opens but no files matched the extension filter) |
-| `InternalReadROMList: N ROM(s) total` | final count across all systems |
+| `LoadROMList: N system(s) configured` | did the config survive into the list build |
+| `LoadROMList: system N skipped (no roms path)` | a section had no `roms=` entry |
+| `LoadROMList: [name] could not open dir '<path>'` | the ROM folder doesn't exist / wrong device |
+| `LoadROMList: [name] found N ROM(s) in '<path>'` | per-system count (0 = dir opens but no files matched the extension filter) |
+| `LoadROMList: N ROM(s) total` | final count across all systems |
 
 ### 2b. Channel-icon composition — `source/banner/OpeningBNR.cpp` (`CreateROMIcon`)
 
@@ -110,7 +110,7 @@ This chain covers the usual "it doesn't work" cases end to end:
 - **No ROMs appear at all** → check stage 1/2. Wrong path → `could not open`;
   config read but empty → `parsed 0 system(s)`; folder missing → `could not open dir`;
   folder found but empty list → `found 0 ROM(s)` (extension filter mismatch — see
-  `isRomFile()` in `GameList.cpp`).
+  `RomList::isRomFile()` in `RomList.cpp`).
 - **ROMs appear but won't launch** → check stage 3. `no emulator configured` or
   `failed to load emulator DOL` pinpoint the broken step; the argv line confirms
   what was handed to the emulator.

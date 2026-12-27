@@ -41,8 +41,12 @@ Cover-style views (grid / Cover Flow / list / main-menu preview) are separate:
 
 ## 2. Image sources
 
-Per-ROM art lives in the GX emulators' own folders, keyed by `header->title`
-(= ROM filename without extension, e.g. `Excitebike.nes` → `Excitebike.png`):
+Per-ROM art lives in the GX emulators' own folders, keyed by the ROM **filename**
+without extension (e.g. `Excitebike.nes` → `Excitebike.png`), obtained via
+`RomArtName(header->path)`. Note this is the *filename*, not `header->title`: the
+title may carry a prettier sidecar `<title>`, but ArtFetcher GX names every PNG
+after the filename, so lookups must key off the filename to match (commit
+`af3092d5`).
 
 | Folder | Content | Used for |
 |--------|---------|----------|
@@ -439,7 +443,7 @@ single-`<game>` GameTDB/wiitdb-shaped node: `<id>`, `<crc>`, `<locale lang="EN">
 `<rating>`, `<input>`). ArtFetcher writes a rich sidecar; the loader writes a
 **minimal** one (`<id>`, name, `<crc>`, EN `<title>`) when a ROM has none.
 
-**On-boot flow** (`GameList::InternalReadROMList`): for each ROM, if a sidecar
+**On-boot flow** (`RomList::LoadROMList`): for each ROM, if a sidecar
 exists the loader just reads `<id>` (the hash is cached by the file's existence)
 and uses the sidecar `<title>` for display; if absent it hashes the ROM
 (header-stripped: SNES 512-byte copier header when `filesize%1024==512`, NES
