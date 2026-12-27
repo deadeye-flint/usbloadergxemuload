@@ -7,6 +7,7 @@
 #include "BootHomebrew.h"
 #include "settings/CRomConfig.h"
 #include "FileOperations/fileops.h"
+#include "banner/BannerAsync.h"
 #include "GUI/gui_image_async.h"
 #include "sys.h"
 #include "gecko.h"
@@ -23,6 +24,16 @@ int BootROM(struct discHdr *header)
 		gprintf("BootROM: no emulator configured for '%s'\n", header->path);
 		return -1;
 	}
+
+	// Quiet the background icon generator *before* the (possibly multi-MB) emulator
+	// DOL read below. In channel view the BannerAsync thread is still decoding
+	// ROM-art PNGs from the same SD/USB device, and that I/O contention is most of
+	// why pressing Start feels sluggish -- the screen only tears down once ExitApp()
+	// is reached, i.e. after the load finishes. HaltThread lets it finish the icon
+	// in flight and parks it; the ExitApp() teardown further down stops it for good.
+	// (The thread stays parked -- the grid behind this window can re-queue work but
+	// cannot wake a halted thread.)
+	BannerAsync::HaltThread();
 
 	u8 *buffer = NULL;
 	u32 filesize = 0;
