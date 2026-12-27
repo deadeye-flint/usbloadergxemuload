@@ -42,6 +42,8 @@ distribution.
 #include "settings/GameTitles.h"
 #include "settings/CRomConfig.h"
 #include "settings/RomArtPaths.h"
+#include "usbloader/RomID.h"
+#include "xml/pugixml.hpp"
 #include "FileOperations/fileops.h"
 #include "wstring.hpp"
 #include "OpeningBNR.hpp"
@@ -761,58 +763,190 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	return newBanner;
 }
 
+// --- ROM metadata for the detail banner (players + age rating) --------------
+// The sidecar is wiitdb-shaped (<game><input players=..><rating type=.. value=..>).
+// We read ratings directly (not via GameTDB) because the design maps USK/ESRB ages
+// onto PEGI icons with a PEGI->USK->ESRB priority, and GameTDB models neither the
+// priority nor USK. The rating icon is always a pegi_*.png; the label names the
+// source board.
+struct RomBannerMeta
+{
+	int players;             // 0 = unknown/absent (hide the players layers)
+	const char *ratingPng;   // "pegi_16.png" etc., or NULL = no rating
+	const char *ratingLabel; // "PEGI" / "USK" / "ESRB", or NULL
+};
+
+static const char *PegiPngForPegi(const char *v)
+{
+	if (!v || !v[0]) return NULL;
+	if (!strcmp(v, "3") || !strcmp(v, "4")) return "pegi_3.png";
+	if (!strcmp(v, "7")) return "pegi_7.png";
+	if (!strcmp(v, "12")) return "pegi_12.png";
+	if (!strcmp(v, "15") || !strcmp(v, "16")) return "pegi_16.png";
+	if (!strcmp(v, "18")) return "pegi_18.png";
+	return NULL;
+}
+
+static const char *PegiPngForUsk(const char *v)
+{
+	if (!v || !v[0]) return NULL;
+	if (!strcmp(v, "0")) return "pegi_3.png";
+	if (!strcmp(v, "6")) return "pegi_7.png";
+	if (!strcmp(v, "12")) return "pegi_12.png";
+	if (!strcmp(v, "16")) return "pegi_16.png";
+	if (!strcmp(v, "18")) return "pegi_18.png";
+	return NULL;
+}
+
+static const char *PegiPngForEsrb(const char *v)
+{
+	if (!v || !v[0]) return NULL;
+	if (!strcasecmp(v, "EC") || !strcasecmp(v, "E")) return "pegi_3.png";
+	if (!strcasecmp(v, "E10+")) return "pegi_7.png";
+	if (!strcasecmp(v, "T")) return "pegi_12.png";
+	if (!strcasecmp(v, "M")) return "pegi_16.png";
+	if (!strcasecmp(v, "A") || !strcasecmp(v, "AO")) return "pegi_18.png";
+	return NULL;
+}
+
+static RomBannerMeta GetRomBannerMeta(const discHdr *header)
+{
+	RomBannerMeta m = { 0, NULL, NULL };
+
+	char sidecar[300];
+	if (!header || !RomSidecarPath(header->path, sidecar, sizeof(sidecar)))
+		return m;
+
+	pugi::xml_document doc;
+	if (!doc.load_file(sidecar))
+		return m;
+
+	pugi::xml_node game = doc.child("game");
+	if (!game)
+		return m;
+
+	m.players = game.child("input").attribute("players").as_int(); // 0 if absent
+
+	// collect every rating element, then apply the PEGI->USK->ESRB priority
+	const char *pegi = NULL, *usk = NULL, *esrb = NULL;
+	for (pugi::xml_node r : game.children("rating"))
+	{
+		const char *type = r.attribute("type").value();
+		const char *val = r.attribute("value").value();
+		if (!strcasecmp(type, "PEGI")) pegi = val;
+		else if (!strcasecmp(type, "USK")) usk = val;
+		else if (!strcasecmp(type, "ESRB")) esrb = val;
+	}
+
+	if (PegiPngForPegi(pegi)) { m.ratingPng = PegiPngForPegi(pegi); m.ratingLabel = "PEGI"; }
+	else if (PegiPngForUsk(usk)) { m.ratingPng = PegiPngForUsk(usk); m.ratingLabel = "USK"; }
+	else if (PegiPngForEsrb(esrb)) { m.ratingPng = PegiPngForEsrb(esrb); m.ratingLabel = "ESRB"; }
+
+	return m;
+}
+
+//! icon.png from the emulator's app directory (the DOL's folder). Caller frees.
+static u8 *LoadEmulatorIcon(const RomSystem *sys, u32 *size)
+{
+	*size = 0;
+	if (!sys || !sys->dol[0])
+		return NULL;
+
+	char path[300];
+	snprintf(path, sizeof(path), "%s", sys->dol);
+	char *slash = strrchr(path, '/');
+	if (!slash)
+		return NULL;
+	slash[1] = '\0'; // keep the trailing slash, drop the DOL filename
+	strncat(path, "icon.png", sizeof(path) - strlen(path) - 1);
+
+	u8 *data = NULL;
+	if (CheckFile(path))
+		LoadFileToMem(path, &data, size);
+	return data;
+}
+
 CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 {
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
-
-	u8 *pngData = NULL;
-	u32 pngSize = 0;
-	// The detail window always favours the richest art (full artwork), independent
-	// of Settings.RomImageType which governs the grid/cover views.
-	LoadROMPreviewPng(header, sys, &pngData, &pngSize, ROM_IMAGE_ARTWORK);
+	const RomArtFolders *art = sys ? &GetRomArtFolders(sys) : NULL;
 
 	CustomBanner *banner = new CustomBanner;
 	banner->LoadBanner(Resources::GetFile("rom_banner.bnr"), Resources::GetFileSize("rom_banner.bnr"));
-	banner->SetBannerPngImage("bg.tpl", Resources::GetFile("gc_banner_bg.png"), Resources::GetFileSize("gc_banner_bg.png"));
 
-	// Platform label: the system name in upper-case (e.g. "NES"), or a generic
-	// fallback if roms.conf named it oddly.
-	if (sys && sys->name[0])
+	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");
+	u32 defltSize = Resources::GetFileSize("channel_rom_default_screen.png");
+
+	// 1) Screenshot: crop to the pane's 4:3 at native resolution so GX's nearest
+	//    filter keeps the pixels crisp when it scales the quad to full width.
+	int shotW, shotH;
+	if (!banner->GetBannerPaneSize("P_Screenshot", &shotW, &shotH)) { shotW = 608; shotH = 456; }
+	u8 *shot = NULL;
+	u32 shotSize = 0;
+	LoadROMPreviewPng(header, sys, &shot, &shotSize, Settings.RomImageType);
+	if (!shot || !banner->SetBannerPngImageCroppedNative("Screenshot.tpl", shot, shotSize, shotW, shotH))
+		banner->SetBannerPngImageCroppedNative("Screenshot.tpl", deflt, defltSize, shotW, shotH);
+	if (shot)
+		free(shot);
+
+	// 2) Game logo: logos/<title>.png, aspect-fit into its pane; hide if absent.
+	int logoW, logoH;
+	if (!banner->GetBannerPaneSize("P_Logo", &logoW, &logoH)) { logoW = 240; logoH = 180; }
+	u8 *logo = NULL;
+	u32 logoSize = 0;
+	if (art)
+		logo = LoadRomArtPng(header, art->logo, &logoSize);
+	bool logoOk = false;
+	if (logo)
 	{
-		char platform[sizeof(sys->name)];
-		u32 i = 0;
-		for (; sys->name[i] && i < sizeof(platform) - 1; ++i)
-			platform[i] = toupper((int)sys->name[i]);
-		platform[i] = '\0';
-		banner->SetBannerText("T_PF", platform);
+		logoOk = banner->SetBannerPngImageAspect("Gamelogo.tpl", logo, logoSize, logoW, logoH);
+		free(logo);
+	}
+	if (!logoOk)
+		banner->SetBannerPaneVisible("P_Logo", false);
+
+	// 3) Emulator logo: icon.png from the emulator's app dir, aspect-fit; hide if absent.
+	int emuW, emuH;
+	if (!banner->GetBannerPaneSize("P_EmuLogo", &emuW, &emuH)) { emuW = 95; emuH = 36; }
+	u32 emuSize = 0;
+	u8 *emu = LoadEmulatorIcon(sys, &emuSize);
+	bool emuOk = false;
+	if (emu)
+	{
+		emuOk = banner->SetBannerPngImageAspect("EmuLogo.tpl", emu, emuSize, emuW, emuH);
+		free(emu);
+	}
+	if (!emuOk)
+		banner->SetBannerPaneVisible("P_EmuLogo", false);
+
+	RomBannerMeta meta = GetRomBannerMeta(header);
+
+	// 4/5) Players icon (wiimote1-4.png) + its black backing, only if known.
+	if (meta.players >= 1)
+	{
+		int pc = meta.players > 4 ? 4 : meta.players;
+		char wm[16];
+		snprintf(wm, sizeof(wm), "wiimote%d.png", pc);
+		banner->SetBannerPngImage("Players.tpl", Resources::GetFile(wm), Resources::GetFileSize(wm));
 	}
 	else
-		banner->SetBannerText("T_PF", tr("ROM"));
-
-	if (pngData)
 	{
-		banner->SetBannerPngImage("HBPic.tpl", pngData, pngSize);
-		free(pngData);
+		banner->SetBannerPaneVisible("P_RateBg", false);
+		banner->SetBannerPaneVisible("P_Players", false);
+	}
+
+	// 6/7/8) Rating icon (pegi_*.png) + black bar + source label, only if rated.
+	if (meta.ratingPng)
+	{
+		banner->SetBannerPngImage("Rating.tpl", Resources::GetFile(meta.ratingPng), Resources::GetFileSize(meta.ratingPng));
+		banner->SetBannerText("P_RateLabel", meta.ratingLabel);
 	}
 	else
 	{
-		banner->SetBannerPngImage("HBPic.tpl", Resources::GetFile("gc_icon_bg.png"), Resources::GetFileSize("gc_icon_bg.png"));
+		banner->SetBannerPaneVisible("P_Rating", false);
+		banner->SetBannerPaneVisible("P_RateLabelBg", false);
+		banner->SetBannerPaneVisible("P_RateLabel", false);
 	}
-
-	banner->SetBannerText("T_name", GameTitles.GetTitle(header));
-
-	// Hide the Wii/GC-specific metadata panes (developer, description, version,
-	// release date). The star rating lives on the window, not the banner itself.
-	banner->SetBannerPaneVisible("T_Coded_by", false);
-	banner->SetBannerPaneVisible("T_coder", false);
-	banner->SetBannerPaneVisible("T_short_descript", false);
-	banner->SetBannerPaneVisible("Line1", false);
-	banner->SetBannerPaneVisible("Line2", false);
-	banner->SetBannerPaneVisible("T_Released", false);
-	banner->SetBannerPaneVisible("T_release_date", false);
-	banner->SetBannerPaneVisible("T_versiontext", false);
-	banner->SetBannerPaneVisible("T_version", false);
-	banner->SetBannerTextureScale(Settings.GCBannerScale);
 
 	return banner;
 }

@@ -345,6 +345,114 @@ bool CustomBanner::GetIconPaneSize(const char *pane_name, int *w, int *h)
 	return true;
 }
 
+bool CustomBanner::SetBannerPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH)
+{
+	int pngWidth, pngHeight;
+	u8 *texData = LoadTextureFromPngPadded(img, imgSize, targetW, targetH, &pngWidth, &pngHeight);
+	if(texData)
+	{
+		SetBannerTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);
+		free(texData);
+		return true;
+	}
+	gprintf("SetBannerPngImageAspect: decode FAILED for '%s' (%u bytes src)\n", tex_name, imgSize);
+	return false;
+}
+
+//! Crop to the aspect aspectW:aspectH (centred) but keep the cropped region near
+//! its source resolution (aligned up to the RGBA8 4x4 tile grid) -- no downscale.
+//! GX then scales the native-res crop to the pane with the nearest filter, so the
+//! screenshot keeps its pixels (a CPU resample here would blur them first) and the
+//! texture stays small (native crop ~200 KB vs ~1 MB at full banner size).
+u8 *CustomBanner::LoadTextureFromPngCroppedNative(const u8 * img, u32 imgSize, int aspectW, int aspectH, int *width, int *height)
+{
+	if(!img)
+		return NULL;
+
+	gdImagePtr gdImg = gdImageCreateFromPngPtr(imgSize, (u8 *)img);
+	if(!gdImg)
+		return NULL;
+
+	int w = gdImageSX(gdImg);
+	int h = gdImageSY(gdImg);
+	if(w <= 0 || h <= 0 || aspectW <= 0 || aspectH <= 0)
+	{
+		gdImageDestroy(gdImg);
+		return NULL;
+	}
+
+	float targetAspect = (float)aspectW / (float)aspectH;
+	float srcAspect = (float)w / (float)h;
+	int cw = w, ch = h, sx = 0, sy = 0;
+	if(srcAspect > targetAspect)        // too wide -> crop left/right
+	{
+		cw = (int)((float)h * targetAspect + 0.5f);
+		if(cw < 1) cw = 1;
+		if(cw > w) cw = w;
+		sx = (w - cw) / 2;
+	}
+	else if(srcAspect < targetAspect)   // too tall -> crop top/bottom
+	{
+		ch = (int)((float)w / targetAspect + 0.5f);
+		if(ch < 1) ch = 1;
+		if(ch > h) ch = h;
+		sy = (h - ch) / 2;
+	}
+
+	int ow = AlignUp4(cw);
+	int oh = AlignUp4(ch);
+
+	gdImagePtr canvas = gdImageCreateTrueColor(ow, oh);
+	if(!canvas)
+	{
+		gdImageDestroy(gdImg);
+		return NULL;
+	}
+	gdImageAlphaBlending(canvas, 0);
+	gdImageSaveAlpha(canvas, 1);
+	// crop region -> output; ow/oh differ from cw/ch by <=3px (tile alignment only)
+	gdImageCopyResampled(canvas, gdImg, 0, 0, sx, sy, ow, oh, cw, ch);
+
+	gdImageDestroy(gdImg);
+
+	u8 *texture = GDImageToRGBA8(&canvas, width, height);
+	gdImageDestroy(canvas);
+	return texture;
+}
+
+bool CustomBanner::SetBannerPngImageCroppedNative(const char *tex_name, const u8 * img, u32 imgSize, int aspectW, int aspectH)
+{
+	int pngWidth, pngHeight;
+	u8 *texData = LoadTextureFromPngCroppedNative(img, imgSize, aspectW, aspectH, &pngWidth, &pngHeight);
+	if(texData)
+	{
+		SetBannerTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);
+		free(texData);
+		return true;
+	}
+	gprintf("SetBannerPngImageCroppedNative: decode FAILED for '%s' (%u bytes src)\n", tex_name, imgSize);
+	return false;
+}
+
+bool CustomBanner::GetBannerPaneSize(const char *pane_name, int *w, int *h)
+{
+	if(!layout_banner || !pane_name)
+		return false;
+
+	Pane *pane = layout_banner->FindPane(pane_name);
+	if(!pane)
+		return false;
+
+	float pw = pane->GetWidth();
+	float ph = pane->GetHeight();
+	if(pw <= 0.0f || ph <= 0.0f)
+		return false;
+
+	if(w) *w = (int)(pw + 0.5f);
+	if(h) *h = (int)(ph + 0.5f);
+	return true;
+}
+
 void CustomBanner::SetBannerTextureScale(float scale)
 {
 	Pane *pane = layout_banner->FindPane("HBPic");
