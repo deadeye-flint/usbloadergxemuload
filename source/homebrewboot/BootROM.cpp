@@ -7,8 +7,8 @@
 #include "BootHomebrew.h"
 #include "settings/CRomConfig.h"
 #include "FileOperations/fileops.h"
-#include "banner/BannerAsync.h"
 #include "GUI/gui_image_async.h"
+#include "sys.h"
 #include "gecko.h"
 
 int BootROM(struct discHdr *header)
@@ -33,27 +33,9 @@ int BootROM(struct discHdr *header)
 		return -1;
 	}
 
-	// The emulator DOL is copied to EXECUTE_ADDR (0x92000000), which lies *inside*
-	// the live CMEM2Alloc general-purpose heap (base ~0x90200000 .. ~0x93200000).
-	// In channel/banner view the BannerAsync thread is still running CreateROMIcon
-	// and allocating from that same MEM2 region; if we memcpy the DOL over it while
-	// it is mid-build, the copied code bytes smash the allocator's SBlock headers /
-	// free-list pointers and the thread's next allocate() dereferences a wild
-	// pointer. (ExitApp(), which stops this thread, otherwise only runs later inside
-	// BootHomebrewFromMem — too late.) Halt the thread first so it finishes its
-	// current icon and goes idle before we touch MEM2. List view never starts this
-	// thread, which is why the crash only shows up launching from channel view.
+	// Build the argv (string work only -- no bearing on the heap) up front, while
+	// the loader is still fully alive.
 	//
-	// The cover loader (GuiImageAsync) decodes PNGs into MEM2 the same way and is
-	// the async thread active in *list* view, so halt it too and the DOL copy is
-	// safe from either view.
-	BannerAsync::HaltThread();
-	GuiImageAsync::HaltThread();
-
-	FreeHomebrewBuffer();
-	CopyHomebrewMemory(buffer, 0, filesize);
-	free(buffer);
-
 	// GX emulators expect two args: ROM directory (no trailing slash) then
 	// filename. See docs/LAUNCH.md "GX emulator argv conventions".
 	char dir[260];
@@ -90,11 +72,43 @@ int BootROM(struct discHdr *header)
 			memmove(digit, colon, strlen(colon) + 1);
 	}
 
+	FreeHomebrewBuffer();        // resets the homebrew buffer and clears old argv
 	AddBootArgument(sys->dol);   // argv[0] = DOL path
 	AddBootArgument(dir);        // argv[1] = ROM directory
 	AddBootArgument(filename);   // argv[2] = ROM filename
 
 	gprintf("BootROM: '%s' dir='%s' file='%s'\n", sys->dol, dir, filename);
+
+	// The emulator DOL is copied to EXECUTE_ADDR (0x92000000), which lies *inside*
+	// the live CMEM2Alloc general-purpose heap (base ~0x90200000 .. ~0x93200000) --
+	// and in channel view that region still holds the ROM banner-icon textures (the
+	// grid is never torn down before launch). The copy overwrites their allocator
+	// SBlock headers, corrupting the free list; anything that then walks it (the
+	// free() storm inside RunAppbooter's ExitApp, or free(buffer)) dereferences a
+	// wild pointer. This is what crashed -- not the banner thread itself, so merely
+	// stopping it never helped.
+	//
+	// The Wii/GC path never hits this: it loads via the apploader + booter at
+	// 0x93000000 and never writes into the MEM2 heap, and it calls AppCleanUp()
+	// before any boot-memory writes. Standard homebrew survives the same 0x92000000
+	// copy only because the homebrew browser has no textures up there, so it is free
+	// space.
+	//
+	// So do the entire ExitApp() teardown HERE, before the copy: every free() runs
+	// against the still-intact heap, and afterwards nothing walks the MEM2 free list
+	// again (RunAppbooter's own ExitApp() is then a no-op; we deliberately do not
+	// free(buffer)). The smashed banner textures are simply abandoned -- we are
+	// booting away and never touch them again.
+	//
+	// The cover loader (GuiImageAsync, the async decoder used in list view) is not
+	// covered by ExitApp, and could be mid-decode -- i.e. inside allocate(), holding
+	// the allocator mutex and walking the free list -- at the instant the copy hits.
+	// The mutex does not protect against a raw memcpy, so park that worker first.
+	GuiImageAsync::HaltThread();
+	ExitApp();
+
+	CopyHomebrewMemory(buffer, 0, filesize);
+	// NB: no free(buffer) -- releasing it now would walk the just-smashed free list.
 
 	return BootHomebrewFromMem();
 }
