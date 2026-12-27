@@ -14,7 +14,7 @@ int BootROM(struct discHdr *header)
 	if (!header)
 		return -1;
 
-	// Full ROM path was stored directly in header->path by InternalReadROMList().
+	// Full ROM path was stored directly in header->path by RomList::LoadROMList().
 	const RomSystem *sys = RomConfig.GetSystemForROM(header->path);
 	if (!sys)
 	{

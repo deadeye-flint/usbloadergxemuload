@@ -40,8 +40,6 @@ class GameList
 		int GetGameListHeaders(std::vector<struct discHdr *> &tmplist, short LoaderMode);
 	protected:
 		int InternalReadList(int part);
-		void InternalReadROMList();
-		static bool isRomFile(const char *filename);
 		void InternalFilterList(std::vector<struct discHdr *> &FullList);
 		void InternalLoadUnfiltered(std::vector<struct discHdr *> &FullList);
 		void InternalGetGameListHeaders(std::vector<struct discHdr *> &tmplist, std::vector<struct discHdr> &FullList);
@@ -55,7 +53,6 @@ class GameList
 		std::vector<struct discHdr *> FilteredList;
 		std::vector<struct discHdr *> EnabledGameList;
 		std::vector<struct discHdr> FullGameList;
-		std::vector<struct discHdr> RomHeaderList;
 		std::vector<int> GamePartitionList;
 };
 

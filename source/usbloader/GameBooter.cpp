@@ -40,6 +40,7 @@
 #include "usbloader/AlternateDOLOffsets.h"
 #include "usbloader/wbfs/wbfs_fat.h"
 #include "GameCube/GCGames.h"
+#include "usbloader/RomList.h"
 #include "settings/newtitles.h"
 #include "network/Wiinnertag.h"
 #include "patches/patchcode.h"
@@ -670,8 +671,10 @@ int GameBooter::BootGame(struct discHdr *gameHdr, const s8 useOcarina)
 	GameTitles.Clear();
 	GCGames::Instance()->clear();
 	Channels::Instance()->clear();
+	RomList::Instance()->clear();
 	GCGames::DestroyInstance();
 	Channels::DestroyInstance();
+	RomList::DestroyInstance();
 
 	//! Load main.dol or alternative dol into memory, start the game apploader and get game entrypoint
 	if (gameHeader.tid == 0)

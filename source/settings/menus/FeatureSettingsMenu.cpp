@@ -29,6 +29,7 @@
 #include "FeatureSettingsMenu.hpp"
 #include "Channels/channels.h"
 #include "GameCube/GCGames.h"
+#include "usbloader/RomList.h"
 #include "settings/CGameCategories.hpp"
 #include "settings/CGameSettings.h"
 #include "settings/GameTitles.h"
@@ -92,6 +93,7 @@ FeatureSettingsMenu::~FeatureSettingsMenu()
 		gameList.clear();
 		GCGames::Instance()->clear();
 		Channels::Instance()->clear();
+		RomList::Instance()->clear();
 
 		if ((Settings.CacheTitles && (Settings.TitlesType == TITLETYPE_FORCED_DISC || OldTitlesType == TITLETYPE_FORCED_DISC)) || (!Settings.CacheTitles && OldCacheTitles))
 			ResetGameHeaderCache();
@@ -715,6 +717,7 @@ int FeatureSettingsMenu::GetMenuInternal()
 			gameList.clear();
 			GCGames::Instance()->clear();
 			Channels::Instance()->clear();
+			RomList::Instance()->clear();
 			ResetGameHeaderCache();
 			gameList.LoadUnfiltered();
 		}
