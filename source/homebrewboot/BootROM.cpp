@@ -8,6 +8,7 @@
 #include "settings/CRomConfig.h"
 #include "FileOperations/fileops.h"
 #include "banner/BannerAsync.h"
+#include "GUI/gui_image_async.h"
 #include "gecko.h"
 
 int BootROM(struct discHdr *header)
@@ -42,7 +43,12 @@ int BootROM(struct discHdr *header)
 	// BootHomebrewFromMem — too late.) Halt the thread first so it finishes its
 	// current icon and goes idle before we touch MEM2. List view never starts this
 	// thread, which is why the crash only shows up launching from channel view.
+	//
+	// The cover loader (GuiImageAsync) decodes PNGs into MEM2 the same way and is
+	// the async thread active in *list* view, so halt it too and the DOL copy is
+	// safe from either view.
 	BannerAsync::HaltThread();
+	GuiImageAsync::HaltThread();
 
 	FreeHomebrewBuffer();
 	CopyHomebrewMemory(buffer, 0, filesize);

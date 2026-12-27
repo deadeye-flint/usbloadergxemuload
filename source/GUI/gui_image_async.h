@@ -14,6 +14,12 @@ class GuiImageAsync: public GuiImage
 		virtual ~GuiImageAsync();
 
 		static void ClearQueue();
+		//! Drop the queue, wait for any in-flight decode to finish, and park the
+		//! thread. Used before operations that reclaim/overwrite MEM2 (e.g. copying
+		//! an emulator/homebrew DOL into the heap region) so the loader is not
+		//! allocating there concurrently. The thread self-resumes on the next
+		//! ThreadAddImage, so no explicit resume is needed.
+		static void HaltThread();
 	private:
 		GuiImageData *imgData;
 		ImageLoaderCallback callback;

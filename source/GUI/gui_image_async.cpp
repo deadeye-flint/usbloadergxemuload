@@ -81,6 +81,23 @@ void GuiImageAsync::ClearQueue()
 	LWP_MutexUnlock(ListLock);
 }
 
+void GuiImageAsync::HaltThread()
+{
+	if (Thread == LWP_THREAD_NULL)
+		return;
+
+	//! Drop everything still queued so the worker stops pulling new images...
+	ClearQueue();
+	//! ...wait for the image it may already be decoding (new GuiImageData ->
+	//! texture conversion, which can allocate from MEM2) to finish...
+	while(InUse != NULL)
+		usleep(100);
+	//! ...and wait until it has gone back to sleep, so it is no longer touching
+	//! memory when the caller reclaims the heap.
+	while(!LWP_ThreadIsSuspended(Thread))
+		usleep(100);
+}
+
 void * GuiImageAsync::GuiImageAsyncThread(void *arg)
 {
 	while(!CloseThread)
