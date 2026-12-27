@@ -4,6 +4,7 @@
 #include "settings/CSettings.h"
 #include "settings/CRomConfig.h"
 #include "settings/RomArtPaths.h"
+#include "usbloader/RomID.h"
 #include "themes/CTheme.h"
 
 /****************************************************************************
@@ -33,7 +34,9 @@ GuiImageData *LoadCoverImage(struct discHdr *header, bool Prefere3D, bool noCove
 				                                               &art.screenshot;
 			if (!folder->empty())
 			{
-				snprintf(RomPath, sizeof(RomPath), "%s%s.png", folder->c_str(), header->title);
+				char artName[256];
+				RomArtName(header->path, artName, sizeof(artName));
+				snprintf(RomPath, sizeof(RomPath), "%s%s.png", folder->c_str(), artName);
 				if (CheckFile(RomPath))
 					RomCover = new (std::nothrow) GuiImageData(RomPath);
 			}

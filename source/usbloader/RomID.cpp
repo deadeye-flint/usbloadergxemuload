@@ -93,6 +93,20 @@ bool RomSidecarPath(const char *rompath, char *out, size_t outsz)
 	return n > 0 && (size_t)n < outsz;
 }
 
+void RomArtName(const char *rompath, char *out, size_t outsz)
+{
+	if (outsz == 0)
+		return;
+	const char *base = strrchr(rompath, '/');
+	base = base ? base + 1 : rompath;
+	const char *dot = strrchr(base, '.');
+	size_t len = dot ? (size_t)(dot - base) : strlen(base);
+	if (len >= outsz)
+		len = outsz - 1;
+	memcpy(out, base, len);
+	out[len] = '\0';
+}
+
 bool RomSidecarExists(const char *rompath)
 {
 	char xmlpath[260];

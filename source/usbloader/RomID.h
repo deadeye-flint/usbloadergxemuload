@@ -34,6 +34,14 @@ u32 RomComputeCRC(const char *rompath);
 //! it would not fit.
 bool RomSidecarPath(const char *rompath, char *out, size_t outsz);
 
+//! Art-lookup key for a ROM: the bare filename without directory or extension.
+//! ArtFetcher GX names every art PNG after the ROM filename (== the sidecar's
+//! <game name> attribute), NOT the human-readable <title>. Cover/icon/banner
+//! lookups MUST key off this, not header->title, which may carry a prettier
+//! title copied from the sidecar. out (>= 1 byte) receives a NUL-terminated
+//! string, truncated to fit.
+void RomArtName(const char *rompath, char *out, size_t outsz);
+
 //! Resolve the 6-char game ID for a ROM, writing it NUL-terminated into
 //! id (>= 7 bytes).
 //!  - If a sidecar exists, read its <id> (the hash is cached by the file's

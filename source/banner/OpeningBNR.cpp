@@ -547,7 +547,9 @@ static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **
 		{
 			if (folders[i]->empty())
 				continue;
-			snprintf(path, sizeof(path), "%s%s.png", folders[i]->c_str(), header->title);
+			char artName[256];
+			RomArtName(header->path, artName, sizeof(artName));
+			snprintf(path, sizeof(path), "%s%s.png", folders[i]->c_str(), artName);
 			if (CheckFile(path))
 			{
 				LoadFileToMem(path, buffer, size);
@@ -586,7 +588,9 @@ static u8 *LoadRomArtPng(const discHdr *header, const std::string &folder, u32 *
 	if (folder.empty())
 		return NULL;
 	char path[300];
-	snprintf(path, sizeof(path), "%s%s.png", folder.c_str(), header->title);
+	char artName[256];
+	RomArtName(header->path, artName, sizeof(artName));
+	snprintf(path, sizeof(path), "%s%s.png", folder.c_str(), artName);
 	u8 *data = NULL;
 	if (CheckFile(path))
 		LoadFileToMem(path, &data, size);
