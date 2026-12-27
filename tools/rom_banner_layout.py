@@ -410,11 +410,12 @@ def _clean_banner_brlyt(b, variant="base"):
     screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (608, 456))
     # Content that sits UNDER the TV effect (so it reads as part of the "screen").
     # P_Studio (publisher logo) is behind P_EmuLogo; left-aligned with the cover
-    # (X=60) and bottom-aligned with the player-count rect bottom (Y=322): top-left
-    # (60, 272), 130x50 -> centre T=(-179, -69).
+    # (X=60) and TOP-aligned with the PEGI/rating logo top so it clears the rating
+    # icons. P_Rating top (centre-origin y) = -63 + 60/2 = -33, so P_Studio centre
+    # y = -33 - 50/2 = -58: top-left (60, 261), 130x50 -> centre T=(-179, -58).
     content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
-        img("P_Studio",     "Studio.tpl",     (-179, -69, 0),  (130, 50)),
+        img("P_Studio",     "Studio.tpl",     (-179, -58, 0),  (130, 50)),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]
     # Rating/players stay ON TOP of the effect so they remain crisp/legible.
