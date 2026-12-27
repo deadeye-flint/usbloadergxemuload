@@ -345,7 +345,7 @@ def rom_banner(b):
 # 608x456 canvas. Image panes are runtime-filled by texture name (see
 # CreateROMBanner, Phase C); solid rects + the label use the stock texture-less
 # materials.
-BANNER_RUNTIME_TEX = ["Screenshot.tpl", "Cover.tpl", "EmuLogo.tpl",
+BANNER_RUNTIME_TEX = ["Screenshot.tpl", "Cover.tpl", "Studio.tpl", "EmuLogo.tpl",
                       "Players.tpl", "Rating.tpl"]
 
 # --- TV effect variant --------------------------------------------------------
@@ -403,8 +403,12 @@ def _clean_banner_brlyt(b, variant="base"):
         material=mat[src_tex], vertex_white=True)
     screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (608, 456))
     # Content that sits UNDER the TV effect (so it reads as part of the "screen").
+    # P_Studio (publisher logo) is behind P_EmuLogo; left-aligned with the cover
+    # (X=60) and bottom-aligned with the player-count rect bottom (Y=322): top-left
+    # (60, 272), 130x50 -> centre T=(-179, -69).
     content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
+        img("P_Studio",     "Studio.tpl",     (-179, -69, 0),  (130, 50)),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]
     # Rating/players stay ON TOP of the effect so they remain crisp/legible.
@@ -510,7 +514,12 @@ def _banner_start_brlan(variant="base"):
         brlan.Channel(brlan.T_X, [(0, -440.0, 0.0), (LOGO_IN_PEAK, -134.0, 0.0),
                                   (LOGO_IN_END, -154.0, 0.0),
                                   (SHOT_PAN_END, -154.0, 0.0)])])])
-    anims = [screenshot, cover] + _effect_anims(brlan, variant, SHOT_PAN_END)
+    # P_Studio (publisher logo): hidden during the cover slide-in, then fades in
+    # over 1 s once the cover has settled (LOGO_IN_END), and holds.
+    studio = brlan.Animator("P_Studio", [brlan.Tag(brlan.RLVC, [brlan.Channel(
+        0x10, [(0, 0.0, 0.0), (LOGO_IN_END, 0.0, 0.0),
+               (LOGO_IN_END + 60, 255.0, 0.0), (SHOT_PAN_END, 255.0, 0.0)])])])
+    anims = [screenshot, cover, studio] + _effect_anims(brlan, variant, SHOT_PAN_END)
     return brlan.build(SHOT_PAN_END, anims, loop=False, palette_names=_effect_palette(variant))
 
 

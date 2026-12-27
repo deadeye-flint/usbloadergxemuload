@@ -51,6 +51,7 @@ SOURCES		:=	source \
 				source/usbloader/wbfs \
 				source/cache
 DATA		:=	data/images \
+				data/images/logo_studio \
 				data/fonts \
 				data/sounds \
 				data/binary

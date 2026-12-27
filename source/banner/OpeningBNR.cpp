@@ -774,6 +774,7 @@ struct RomBannerMeta
 	int players;             // 0 = unknown/absent (hide the players layers)
 	const char *ratingPng;   // "pegi_16.png" etc., or NULL = no rating
 	const char *ratingLabel; // "PEGI" / "USK" / "ESRB", or NULL
+	char studioPng[80];      // "<publisher>.png" (matched case-insensitively), or ""
 };
 
 static const char *PegiPngForPegi(const char *v)
@@ -811,7 +812,7 @@ static const char *PegiPngForEsrb(const char *v)
 
 static RomBannerMeta GetRomBannerMeta(const discHdr *header)
 {
-	RomBannerMeta m = { 0, NULL, NULL };
+	RomBannerMeta m = { 0, NULL, NULL, { 0 } };
 
 	char sidecar[300];
 	if (!header || !RomSidecarPath(header->path, sidecar, sizeof(sidecar)))
@@ -826,6 +827,11 @@ static RomBannerMeta GetRomBannerMeta(const discHdr *header)
 		return m;
 
 	m.players = game.child("input").attribute("players").as_int(); // 0 if absent
+
+	// publisher -> "<publisher>.png" studio logo (Resources match is case-insensitive)
+	const char *pub = game.child_value("publisher");
+	if (pub && pub[0])
+		snprintf(m.studioPng, sizeof(m.studioPng), "%s.png", pub);
 
 	// collect every rating element, then apply the PEGI->USK->ESRB priority
 	const char *pegi = NULL, *usk = NULL, *esrb = NULL;
@@ -935,6 +941,19 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 		banner->SetBannerPaneVisible("P_EmuLogo", false);
 
 	RomBannerMeta meta = GetRomBannerMeta(header);
+
+	// Publisher/studio logo: data/images/logo_studio/<publisher>.png (baked into the
+	// app, matched case-insensitively). Hidden if no publisher or no matching logo.
+	bool studioOk = false;
+	if (meta.studioPng[0] && Resources::GetFileSize(meta.studioPng) > 0)
+	{
+		int stW, stH;
+		if (!banner->GetBannerPaneSize("P_Studio", &stW, &stH)) { stW = 130; stH = 50; }
+		studioOk = banner->SetBannerPngImageAspect("Studio.tpl",
+			Resources::GetFile(meta.studioPng), Resources::GetFileSize(meta.studioPng), stW, stH);
+	}
+	if (!studioOk)
+		banner->SetBannerPaneVisible("P_Studio", false);
 
 	// 4/5) Players icon (wiimote1-4.png) + its black backing, only if known.
 	if (meta.players >= 1)
