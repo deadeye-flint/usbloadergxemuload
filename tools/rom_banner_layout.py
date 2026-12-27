@@ -367,21 +367,62 @@ def _clean_banner_brlyt(b):
     b.insert_children(children, "RootPane")
 
 
+# Animation (Phase B). The detail banner plays banner_Start.brlan once (key_set
+# 0) then would loop banner_Loop.brlan (key_set 1); we ship no loop, so after the
+# intro each pane HOLDS its last value (Animator::SetFrame only touches the
+# current key_set -- an empty loop set leaves panes untouched). Animator values
+# are absolute (ProcessHermiteKey), so these drive the pane translate directly.
+SHOT_PAN_END = 300          # 5 s @ 60 fps: screenshot pans up and holds
+LOGO_IN_PEAK = 48           # logo overshoot frame
+LOGO_IN_END = 60            # 1 s: logo settled
+
+
+def _banner_start_brlan():
+    import brlan
+    # P_Screenshot: ty 0 -> +112 (moves up until its bottom reaches y=344).
+    screenshot = brlan.Animator("P_Screenshot", [brlan.Tag(brlan.RLPA, [
+        brlan.Channel(brlan.T_Y, [(0, 0.0, 0.0), (SHOT_PAN_END, 112.0, 0.0)])])])
+    # P_Logo: tx from off the left edge, slight overshoot past the final x, settle.
+    logo = brlan.Animator("P_Logo", [brlan.Tag(brlan.RLPA, [
+        brlan.Channel(brlan.T_X, [(0, -440.0, 0.0), (LOGO_IN_PEAK, -94.0, 0.0),
+                                  (LOGO_IN_END, -114.0, 0.0),
+                                  (SHOT_PAN_END, -114.0, 0.0)])])])
+    return brlan.build(SHOT_PAN_END, [screenshot, logo], loop=False)
+
+
 def compose_clean_banner(tree_dir):
     """Rewrite an unpacked banner tree into the clean ROM layout: edit
-    banner.brlyt, drop placeholder .tpl files for the new runtime textures, and
-    register them in manifest.json so bnrtool repack picks them up."""
+    banner.brlyt, author banner_Start.brlan, drop placeholder .tpl files for the
+    new runtime textures, and fix manifest.json so bnrtool repack picks up the
+    new files (and drops the stock loop/fade brlans we no longer use)."""
     import json
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    anim_dir = os.path.join(tree_dir, "banner", "arc", "anim")
     timg = os.path.join(tree_dir, "banner", "arc", "timg")
     placeholder = os.path.join(timg, "HBPic.tpl")       # any valid TPL works
     man_path = os.path.join(tree_dir, "manifest.json")
     man = json.load(open(man_path))
     member = next(m for m in man["members"] if m["name"] == "banner.bin")
+
+    # runtime textures + placeholders
     for t in BANNER_RUNTIME_TEX:
         shutil.copyfile(placeholder, os.path.join(timg, t))
         rel = "/arc/timg/" + t
         if rel not in member["files"]:
             member["files"].append(rel)
+
+    # our intro; drop the stock loop + unused fade animations
+    open(os.path.join(anim_dir, "banner_Start.brlan"), "wb").write(_banner_start_brlan())
+    drop = ["/arc/anim/banner_Loop.brlan", "/arc/anim/main fade in.brlan",
+            "/arc/anim/main fade out.brlan"]
+    member["files"] = [f for f in member["files"] if f not in drop]
+    for f in drop:
+        fp = os.path.join(tree_dir, "banner", f.strip("/"))
+        if os.path.exists(fp):
+            os.remove(fp)
+    if "/arc/anim/banner_Start.brlan" not in member["files"]:
+        member["files"].append("/arc/anim/banner_Start.brlan")
+
     json.dump(man, open(man_path, "w"), indent=2)
     edit_file(os.path.join(tree_dir, "banner", "arc", "blyt", "banner.brlyt"),
               _clean_banner_brlyt)

@@ -180,8 +180,13 @@ def build_model(bnr_path, tex_pngs=None, member="icon"):
         files = extract_member(bnr_path, "banner.bin")
         brlyt = next(v for k, v in files.items() if k.endswith("banner.brlyt"))
         layout = parse_brlyt(brlyt)
-        # Phase A is static (no brlan authored yet); render brlyt values as-is.
-        anim = {"frame_count": 1, "loop": False, "animators": [], "palettes": []}
+        start = next((v for k, v in files.items()
+                      if k.endswith("banner_Start.brlan")), None)
+        if start:
+            anim = brlan.parse(start)
+            anim["loop"] = True        # preview replays the intro so the motion is visible
+        else:
+            anim = {"frame_count": 1, "loop": False, "animators": [], "palettes": []}
         canvas = {"w": 608, "h": 456}
         ASPECT_TEX = {"Gamelogo.tpl", "EmuLogo.tpl"}
         COVER_TEX = {"Screenshot.tpl"}
