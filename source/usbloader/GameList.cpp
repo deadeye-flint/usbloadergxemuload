@@ -24,7 +24,6 @@
 #include <algorithm>
 #include <string>
 #include <malloc.h>
-#include <ctype.h>
 
 #include "GUI/gui_searchbar.h"
 #include "usbloader/wbfs.h"
@@ -32,8 +31,6 @@
 #include "settings/newtitles.h"
 #include "settings/CSettings.h"
 #include "usbloader/RomList.h"
-#include "prompts/ProgressWindow.h"
-#include "language/gettext.h"
 #include "settings/CGameSettings.h"
 #include "settings/CGameStatistics.h"
 #include "settings/GameTitles.h"
@@ -41,7 +38,6 @@
 #include "FreeTypeGX.h"
 #include "GameList.h"
 #include "memory/memory.h"
-#include "gecko.h"
 #include "Channels/channels.h"
 #include "cache/cache.hpp"
 
