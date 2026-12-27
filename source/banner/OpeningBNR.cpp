@@ -871,8 +871,15 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
 	const RomArtFolders *art = sys ? &GetRomArtFolders(sys) : NULL;
 
+	// Pick the banner template by the system's effect family (roms.conf `effect`).
+	// Only variants whose BANNER member has been composed are mapped here; anything
+	// else falls back to the clean base banner. (tv done; dmg pending.)
+	const char *bnrFile = "rom_banner.bnr";
+	if (sys && strcasecmp(sys->effect, "tv") == 0 && Resources::GetFileSize("rom_banner_tv.bnr") > 0)
+		bnrFile = "rom_banner_tv.bnr";
+
 	CustomBanner *banner = new CustomBanner;
-	banner->LoadBanner(Resources::GetFile("rom_banner.bnr"), Resources::GetFileSize("rom_banner.bnr"));
+	banner->LoadBanner(Resources::GetFile(bnrFile), Resources::GetFileSize(bnrFile));
 
 	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");
 	u32 defltSize = Resources::GetFileSize("channel_rom_default_screen.png");

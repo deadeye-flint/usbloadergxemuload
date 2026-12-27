@@ -18,7 +18,7 @@ brlyt pane header (big-endian), relative to the 8-byte section header:
 
 Usage: rom_banner_layout.py <src_unpacked_dir> <dst_unpacked_dir>
 """
-import os, sys, shutil, struct
+import os, sys, random, shutil, struct
 
 PANE_MAGICS = (b"pan1", b"pic1", b"txt1", b"bnd1", b"wnd1")
 
@@ -249,7 +249,8 @@ class Brlyt:
 
     def clone_pane(self, src_name, new_name, translate=None, size=None,
                    material=None, scale=None, visible=True, alpha=None,
-                   vertex_white=False, font_size=None, text_height=None):
+                   vertex_white=False, font_size=None, text_height=None,
+                   tex_scale=None):
         """Return a Section cloned from an existing pane with overrides. Keeps
         the source's texcoords (pic1) / text buffer (txt1) so the clone is valid
         without rebuilding those. vertex_white forces opaque-white vertex colours
@@ -274,6 +275,12 @@ class Brlyt:
             if vertex_white:
                 for i in range(4):
                     d[0x4C + i * 4:0x50 + i * 4] = b"\xff\xff\xff\xff"
+            # scale the 4 texcoords (UV); tex_scale=2 -> 0..2, tiling the texture
+            # 2x2 under REPEAT wrap (the TV-noise quarters).
+            if tex_scale is not None and d[0x5E] >= 1 and len(d) >= 0x80:
+                for i in range(4):
+                    s, t = struct.unpack_from(">ff", d, 0x60 + i * 8)
+                    struct.pack_into(">ff", d, 0x60 + i * 8, s * tex_scale, t * tex_scale)
         elif src.magic == b"txt1":        # Textbox::Header: font_size @0x64, height @0x68
             if font_size is not None:
                 struct.pack_into(">f", d, 0x64, float(font_size))
@@ -339,8 +346,34 @@ def rom_banner(b):
 BANNER_RUNTIME_TEX = ["Screenshot.tpl", "Cover.tpl", "EmuLogo.tpl",
                       "Players.tpl", "Rating.tpl"]
 
+# --- TV effect variant --------------------------------------------------------
+# Reuses the icon's baked effect art (assets-src/tvfx). Flip-book + scroll mirror
+# rom_icon_build (RLTP texture palette + RLTS texture scroll). The noise is tiled
+# 2x2 (one copy per screen quarter) via a single P_Effect pane with UV 0..2 +
+# REPEAT wrap, so each copy is only ~2.4x upscaled instead of ~4.75x full-screen;
+# gradient + vignette are smooth and just stretch full-screen. The effect runs in
+# BOTH key sets (Start intro + Loop) so it plays during the intro and forever.
+TVFX_DIR = "assets-src/tvfx"
+# tpl name -> (source png, fmt, wrap_s, wrap_t); fmt 1=I8 6=RGBA8, wrap 0=CLAMP 1=REPEAT
+TV_EFFECT_TEX = {
+    "Noise0.tpl":   ("tv_noise_0.png", 1, 1, 1),
+    "Noise1.tpl":   ("tv_noise_1.png", 1, 1, 1),
+    "Noise2.tpl":   ("tv_noise_2.png", 1, 1, 1),
+    "Noise3.tpl":   ("tv_noise_3.png", 1, 1, 1),
+    "Gradient.tpl": ("tv_gradient.png", 1, 1, 1),
+    "Vignette.tpl": ("tv_vignette.png", 6, 0, 0),
+}
+NOISE_TEXS = ["Noise0.tpl", "Noise1.tpl", "Noise2.tpl", "Noise3.tpl"]
+EFFECT_ALPHA = 22         # noise overlay strength (0..255)
+GRADIENT_ALPHA = 60
+VIGNETTE_ALPHA = 255      # the PNG carries its own per-pixel alpha
+NOISE_STEP = 4            # swap the noise frame every N frames
+NOISE_SEED = 0xC0FFEE
+TV_LOOP = 300             # effect loop length (frames)
+GRADIENT_SCROLL = 1.0     # texture-heights scrolled per loop (seamless under REPEAT)
 
-def _clean_banner_brlyt(b):
+
+def _clean_banner_brlyt(b, variant="base"):
     # 1) runtime textures + one textured material each (cloned from material 0)
     mat = {}
     for t in BANNER_RUNTIME_TEX:
@@ -350,8 +383,8 @@ def _clean_banner_brlyt(b):
     img = lambda name, src_tex, T, size: b.clone_pane(
         "HBPic", name, translate=T, size=size, scale=(1.0, 1.0),
         material=mat[src_tex], vertex_white=True)
-    children = [
-        img("P_Screenshot", "Screenshot.tpl", (0, 0, 0),       (608, 456)),
+    screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (608, 456))
+    top = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
         b.build_solid_rect("P_RateBg",    (195, -63, 0),  (18, 62),  (0, 0, 0, 255)),
@@ -362,22 +395,62 @@ def _clean_banner_brlyt(b):
                      size=(46, 13), scale=(1.0, 1.0),
                      font_size=11.0, text_height=13.0),
     ]
-    # 3) strip the stock tree and install our flat children under RootPane
+    # 3) effect layers (between screenshot and the UI) for the tv variant
+    effect = []
+    if variant == "tv":
+        import png2tpl
+        for t in NOISE_TEXS:
+            b.append_texture(t)                          # palette (Noise0 = default)
+        gi = b.append_texture("Gradient.tpl")
+        vi = b.append_texture("Vignette.tpl")
+        rep = (png2tpl.GX_REPEAT, png2tpl.GX_REPEAT)
+        # material names match the RLTP/RLTS animator names
+        m_eff = b.append_material_textured("P_Effect", b.texture_names().index("Noise0.tpl"), wrap=rep)
+        m_grd = b.append_material_textured("P_Gradient", gi, wrap=rep)
+        m_vig = b.append_material_textured("P_Vignette", vi, wrap=(png2tpl.GX_CLAMP, png2tpl.GX_CLAMP))
+        fx = lambda name, m, a, ts=None: b.clone_pane(
+            "HBPic", name, translate=(0, 0, 0), size=(608, 456), scale=(1.0, 1.0),
+            material=m, vertex_white=True, alpha=a, tex_scale=ts)
+        effect = [
+            fx("P_Effect", m_eff, EFFECT_ALPHA, ts=2.0),   # noise, UV 0..2 = 2x2 tile
+            fx("P_Gradient", m_grd, GRADIENT_ALPHA),
+            fx("P_Vignette", m_vig, VIGNETTE_ALPHA),
+        ]
+    children = [screenshot] + effect + top
+    # 4) strip the stock tree and install our flat children under RootPane
     b.strip_children("RootPane")
     b.insert_children(children, "RootPane")
 
 
-# Animation (Phase B). The detail banner plays banner_Start.brlan once (key_set
-# 0) then would loop banner_Loop.brlan (key_set 1); we ship no loop, so after the
-# intro each pane HOLDS its last value (Animator::SetFrame only touches the
-# current key_set -- an empty loop set leaves panes untouched). Animator values
-# are absolute (ProcessHermiteKey), so these drive the pane translate directly.
+# Animation (Phase B). The detail banner plays banner_Start.brlan once (key_set 0)
+# then loops banner_Loop.brlan (key_set 1). For the base variant there is no loop,
+# so after the intro each pane HOLDS its last value (Animator::SetFrame only
+# touches the current key_set). The tv variant ships a loop that keeps the effect
+# running; the intro panes still hold (no loop animator targets them). Animator
+# values are absolute (ProcessHermiteKey).
 SHOT_PAN_END = 300          # 5 s @ 60 fps: screenshot pans up and holds
-LOGO_IN_PEAK = 48           # logo overshoot frame
-LOGO_IN_END = 60            # 1 s: logo settled
+LOGO_IN_PEAK = 48           # cover overshoot frame
+LOGO_IN_END = 60            # 1 s: cover settled
 
 
-def _banner_start_brlan():
+def _effect_anims(brlan, loop_len):
+    """RLTP noise flip-book (material palette) + RLTS gradient scroll, over loop_len."""
+    rng = random.Random(NOISE_SEED)
+    keys, prev = [], -1
+    for f in range(0, loop_len, NOISE_STEP):
+        idx = rng.randrange(len(NOISE_TEXS))
+        if idx == prev:
+            idx = (idx + 1) % len(NOISE_TEXS)
+        keys.append((f, 0, idx)); prev = idx
+    noise = brlan.Animator("P_Effect", [brlan.Tag(brlan.RLTP, [
+        brlan.Channel(0x00, keys, data_type=brlan.STEP, index=0)])], is_material=True)
+    grad = brlan.Animator("P_Gradient", [brlan.Tag(brlan.RLTS, [
+        brlan.Channel(0x01, [(0, 0.0, 0.0), (loop_len, GRADIENT_SCROLL, 0.0)],
+                      index=0)])], is_material=True)
+    return [noise, grad]
+
+
+def _banner_start_brlan(variant="base"):
     import brlan
     # P_Screenshot: ty 0 -> +112 (moves up until its bottom reaches y=344).
     screenshot = brlan.Animator("P_Screenshot", [brlan.Tag(brlan.RLPA, [
@@ -387,45 +460,69 @@ def _banner_start_brlan():
         brlan.Channel(brlan.T_X, [(0, -440.0, 0.0), (LOGO_IN_PEAK, -134.0, 0.0),
                                   (LOGO_IN_END, -154.0, 0.0),
                                   (SHOT_PAN_END, -154.0, 0.0)])])])
-    return brlan.build(SHOT_PAN_END, [screenshot, cover], loop=False)
+    anims = [screenshot, cover]
+    palette = None
+    if variant == "tv":
+        anims += _effect_anims(brlan, SHOT_PAN_END)
+        palette = NOISE_TEXS
+    return brlan.build(SHOT_PAN_END, anims, loop=False, palette_names=palette)
 
 
-def compose_clean_banner(tree_dir):
-    """Rewrite an unpacked banner tree into the clean ROM layout: edit
-    banner.brlyt, author banner_Start.brlan, drop placeholder .tpl files for the
-    new runtime textures, and fix manifest.json so bnrtool repack picks up the
-    new files (and drops the stock loop/fade brlans we no longer use)."""
+def _banner_loop_brlan(variant):
+    if variant != "tv":
+        return None
+    import brlan
+    return brlan.build(TV_LOOP, _effect_anims(brlan, TV_LOOP),
+                       loop=True, palette_names=NOISE_TEXS)
+
+
+def compose_clean_banner(tree_dir, variant="base"):
+    """Rewrite an unpacked banner tree into the clean ROM layout (variant base|tv):
+    bake effect .tpls, author banner_Start/_Loop.brlan, drop placeholder .tpls for
+    the runtime textures, fix manifest.json, and edit banner.brlyt."""
     import json
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    anim_dir = os.path.join(tree_dir, "banner", "arc", "anim")
-    timg = os.path.join(tree_dir, "banner", "arc", "timg")
+    import png2tpl
+    arc = os.path.join(tree_dir, "banner", "arc")
+    anim_dir, timg = os.path.join(arc, "anim"), os.path.join(arc, "timg")
     placeholder = os.path.join(timg, "HBPic.tpl")       # any valid TPL works
     man_path = os.path.join(tree_dir, "manifest.json")
     man = json.load(open(man_path))
     member = next(m for m in man["members"] if m["name"] == "banner.bin")
 
-    # runtime textures + placeholders
-    for t in BANNER_RUNTIME_TEX:
-        shutil.copyfile(placeholder, os.path.join(timg, t))
-        rel = "/arc/timg/" + t
+    def add_file(rel):
         if rel not in member["files"]:
             member["files"].append(rel)
 
-    # our intro; drop the stock loop + unused fade animations
-    open(os.path.join(anim_dir, "banner_Start.brlan"), "wb").write(_banner_start_brlan())
-    drop = ["/arc/anim/banner_Loop.brlan", "/arc/anim/main fade in.brlan",
-            "/arc/anim/main fade out.brlan"]
+    # runtime textures (placeholder clones) + baked effect textures (tv)
+    for t in BANNER_RUNTIME_TEX:
+        shutil.copyfile(placeholder, os.path.join(timg, t))
+        add_file("/arc/timg/" + t)
+    if variant == "tv":
+        for t, (src, fmt, ws, wt) in TV_EFFECT_TEX.items():
+            tpl, _ = png2tpl.png_to_tpl(os.path.join(TVFX_DIR, src), fmt, ws, wt)
+            open(os.path.join(timg, t), "wb").write(tpl)
+            add_file("/arc/timg/" + t)
+
+    # animations: Start (intro [+ effect]) always; Loop only for tv
+    open(os.path.join(anim_dir, "banner_Start.brlan"), "wb").write(_banner_start_brlan(variant))
+    add_file("/arc/anim/banner_Start.brlan")
+    loop = _banner_loop_brlan(variant)
+    drop = ["/arc/anim/main fade in.brlan", "/arc/anim/main fade out.brlan"]
+    if loop is not None:
+        open(os.path.join(anim_dir, "banner_Loop.brlan"), "wb").write(loop)
+        add_file("/arc/anim/banner_Loop.brlan")
+    else:
+        drop.append("/arc/anim/banner_Loop.brlan")
     member["files"] = [f for f in member["files"] if f not in drop]
     for f in drop:
         fp = os.path.join(tree_dir, "banner", f.strip("/"))
         if os.path.exists(fp):
             os.remove(fp)
-    if "/arc/anim/banner_Start.brlan" not in member["files"]:
-        member["files"].append("/arc/anim/banner_Start.brlan")
 
     json.dump(man, open(man_path, "w"), indent=2)
-    edit_file(os.path.join(tree_dir, "banner", "arc", "blyt", "banner.brlyt"),
-              _clean_banner_brlyt)
+    edit_file(os.path.join(arc, "blyt", "banner.brlyt"),
+              lambda b: _clean_banner_brlyt(b, variant))
 
 
 # ---------------------------------------------------------------------------
@@ -468,8 +565,9 @@ USAGE = (
 
 def main():
     if len(sys.argv) >= 2 and sys.argv[1] == "compose":
-        compose_clean_banner(sys.argv[2])
-        print("clean banner composed in", sys.argv[2])
+        variant = sys.argv[3] if len(sys.argv) > 3 else "base"
+        compose_clean_banner(sys.argv[2], variant)
+        print("clean banner (%s) composed in %s" % (variant, sys.argv[2]))
         return
     if len(sys.argv) >= 2 and sys.argv[1] == "dump":
         target = sys.argv[2]
