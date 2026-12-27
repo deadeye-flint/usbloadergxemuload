@@ -275,12 +275,14 @@ class Brlyt:
             if vertex_white:
                 for i in range(4):
                     d[0x4C + i * 4:0x50 + i * 4] = b"\xff\xff\xff\xff"
-            # scale the 4 texcoords (UV); tex_scale=2 -> 0..2, tiling the texture
-            # 2x2 under REPEAT wrap (the TV-noise quarters).
+            # scale the 4 texcoords (UV) under REPEAT wrap: a scalar tiles both axes
+            # equally (tv noise 2x2 -> 2.0); a (sx, ty) tuple tiles per-axis (dmg
+            # grid: a 6px cell over 608x456 -> (608/6, 456/6)).
             if tex_scale is not None and d[0x5E] >= 1 and len(d) >= 0x80:
+                ss, ts = (tex_scale, tex_scale) if isinstance(tex_scale, (int, float)) else tex_scale
                 for i in range(4):
                     s, t = struct.unpack_from(">ff", d, 0x60 + i * 8)
-                    struct.pack_into(">ff", d, 0x60 + i * 8, s * tex_scale, t * tex_scale)
+                    struct.pack_into(">ff", d, 0x60 + i * 8, s * ss, t * ts)
         elif src.magic == b"txt1":        # Textbox::Header: font_size @0x64, height @0x68
             if font_size is not None:
                 struct.pack_into(">f", d, 0x64, float(font_size))
@@ -354,6 +356,7 @@ BANNER_RUNTIME_TEX = ["Screenshot.tpl", "Cover.tpl", "EmuLogo.tpl",
 # gradient + vignette are smooth and just stretch full-screen. The effect runs in
 # BOTH key sets (Start intro + Loop) so it plays during the intro and forever.
 TVFX_DIR = "assets-src/tvfx"
+DOTFX_DIR = "assets-src/dotfx"
 # tpl name -> (source png, fmt, wrap_s, wrap_t); fmt 1=I8 6=RGBA8, wrap 0=CLAMP 1=REPEAT
 TV_EFFECT_TEX = {
     "Noise0.tpl":   ("tv_noise_0.png", 1, 1, 1),
@@ -363,10 +366,23 @@ TV_EFFECT_TEX = {
     "Gradient.tpl": ("tv_gradient.png", 1, 1, 1),
     "Vignette.tpl": ("tv_vignette.png", 6, 0, 0),
 }
+# dmg: a tiny 6x6 grid cell tiled to fill via REPEAT (keeps cells at native 6px
+# instead of upscaling a full-tile grid), plus the icon's shimmer band.
+DMG_EFFECT_TEX = {
+    "Grid.tpl":    ("biggridpatttern.png", 6, 1, 1),   # RGBA8, REPEAT (tiled 6px cells)
+    "Shimmer.tpl": ("shimmer.png",         6, 1, 1),   # RGBA8, REPEAT (ping-pong scroll)
+}
+EFFECT_TEX = {"tv": TV_EFFECT_TEX, "dmg": DMG_EFFECT_TEX}
+EFFECT_DIR = {"tv": TVFX_DIR, "dmg": DOTFX_DIR}
 NOISE_TEXS = ["Noise0.tpl", "Noise1.tpl", "Noise2.tpl", "Noise3.tpl"]
 EFFECT_ALPHA = 22         # noise overlay strength (0..255)
 GRADIENT_ALPHA = 60
 VIGNETTE_ALPHA = 255      # the PNG carries its own per-pixel alpha
+GRID_ALPHA = 41           # dot-matrix grid overlay (~16%)
+GRID_CELL = 6             # biggridpatttern is 6x6 -> tile at native 6px cells
+SHIMMER_ALPHA = 70
+SHIMMER_AMP = 0.225       # ping-pong travel (texture-heights, +/-)
+SHIMMER_CYCLES = 2        # down-up cycles per loop
 NOISE_STEP = 4            # swap the noise frame every N frames
 NOISE_SEED = 0xC0FFEE
 TV_LOOP = 300             # effect loop length (frames)
@@ -399,27 +415,36 @@ def _clean_banner_brlyt(b, variant="base"):
                      size=(46, 13), scale=(1.0, 1.0),
                      font_size=11.0, text_height=13.0),
     ]
-    # 3) effect layers (between screenshot and the UI) for the tv variant
+    # 3) effect layers (above cover/emu, below the rating UI) for an effect variant.
+    #    Material names match the RLTP/RLTS animator names (see _effect_anims).
     effect = []
-    if variant == "tv":
+    if variant in EFFECT_TEX:
         import png2tpl
-        for t in NOISE_TEXS:
-            b.append_texture(t)                          # palette (Noise0 = default)
-        gi = b.append_texture("Gradient.tpl")
-        vi = b.append_texture("Vignette.tpl")
         rep = (png2tpl.GX_REPEAT, png2tpl.GX_REPEAT)
-        # material names match the RLTP/RLTS animator names
-        m_eff = b.append_material_textured("P_Effect", b.texture_names().index("Noise0.tpl"), wrap=rep)
-        m_grd = b.append_material_textured("P_Gradient", gi, wrap=rep)
-        m_vig = b.append_material_textured("P_Vignette", vi, wrap=(png2tpl.GX_CLAMP, png2tpl.GX_CLAMP))
+        clamp = (png2tpl.GX_CLAMP, png2tpl.GX_CLAMP)
+        for t in EFFECT_TEX[variant]:
+            b.append_texture(t)
+        tex = lambda name: b.texture_names().index(name)
         fx = lambda name, m, a, ts=None: b.clone_pane(
             "HBPic", name, translate=(0, 0, 0), size=(608, 456), scale=(1.0, 1.0),
             material=m, vertex_white=True, alpha=a, tex_scale=ts)
-        effect = [
-            fx("P_Effect", m_eff, EFFECT_ALPHA, ts=2.0),   # noise, UV 0..2 = 2x2 tile
-            fx("P_Gradient", m_grd, GRADIENT_ALPHA),
-            fx("P_Vignette", m_vig, VIGNETTE_ALPHA),
-        ]
+        if variant == "tv":
+            m_eff = b.append_material_textured("P_Effect", tex("Noise0.tpl"), wrap=rep)
+            m_grd = b.append_material_textured("P_Gradient", tex("Gradient.tpl"), wrap=rep)
+            m_vig = b.append_material_textured("P_Vignette", tex("Vignette.tpl"), wrap=clamp)
+            effect = [
+                fx("P_Effect", m_eff, EFFECT_ALPHA, ts=2.0),   # noise, UV 0..2 = 2x2 tile
+                fx("P_Gradient", m_grd, GRADIENT_ALPHA),
+                fx("P_Vignette", m_vig, VIGNETTE_ALPHA),
+            ]
+        elif variant == "dmg":
+            m_grid = b.append_material_textured("P_Grid", tex("Grid.tpl"), wrap=rep)
+            m_shim = b.append_material_textured("P_Shimmer", tex("Shimmer.tpl"), wrap=rep)
+            grid_uv = (608.0 / GRID_CELL, 456.0 / GRID_CELL)   # 6px cells tiled to fill
+            effect = [
+                fx("P_Grid", m_grid, GRID_ALPHA, ts=grid_uv),
+                fx("P_Shimmer", m_shim, SHIMMER_ALPHA),
+            ]
     # z-order: screenshot (back) -> cover/emu -> TV effect -> rating/players (front)
     children = [screenshot] + content + effect + ui
     # 4) strip the stock tree and install our flat children under RootPane
@@ -438,21 +463,36 @@ LOGO_IN_PEAK = 48           # cover overshoot frame
 LOGO_IN_END = 60            # 1 s: cover settled
 
 
-def _effect_anims(brlan, loop_len):
-    """RLTP noise flip-book (material palette) + RLTS gradient scroll, over loop_len."""
-    rng = random.Random(NOISE_SEED)
-    keys, prev = [], -1
-    for f in range(0, loop_len, NOISE_STEP):
-        idx = rng.randrange(len(NOISE_TEXS))
-        if idx == prev:
-            idx = (idx + 1) % len(NOISE_TEXS)
-        keys.append((f, 0, idx)); prev = idx
-    noise = brlan.Animator("P_Effect", [brlan.Tag(brlan.RLTP, [
-        brlan.Channel(0x00, keys, data_type=brlan.STEP, index=0)])], is_material=True)
-    grad = brlan.Animator("P_Gradient", [brlan.Tag(brlan.RLTS, [
-        brlan.Channel(0x01, [(0, 0.0, 0.0), (loop_len, GRADIENT_SCROLL, 0.0)],
-                      index=0)])], is_material=True)
-    return [noise, grad]
+def _effect_anims(brlan, variant, loop_len):
+    """Material animators for the effect family, over loop_len frames.
+    tv:  RLTP noise flip-book (palette) + RLTS gradient scroll.
+    dmg: RLTS shimmer ping-pong (the grid is static via its base alpha)."""
+    if variant == "tv":
+        rng = random.Random(NOISE_SEED)
+        keys, prev = [], -1
+        for f in range(0, loop_len, NOISE_STEP):
+            idx = rng.randrange(len(NOISE_TEXS))
+            if idx == prev:
+                idx = (idx + 1) % len(NOISE_TEXS)
+            keys.append((f, 0, idx)); prev = idx
+        noise = brlan.Animator("P_Effect", [brlan.Tag(brlan.RLTP, [
+            brlan.Channel(0x00, keys, data_type=brlan.STEP, index=0)])], is_material=True)
+        grad = brlan.Animator("P_Gradient", [brlan.Tag(brlan.RLTS, [
+            brlan.Channel(0x01, [(0, 0.0, 0.0), (loop_len, GRADIENT_SCROLL, 0.0)],
+                          index=0)])], is_material=True)
+        return [noise, grad]
+    if variant == "dmg":
+        segs = 2 * SHIMMER_CYCLES   # vertical ping-pong triangle wave (texture ty)
+        keys = [(loop_len * i // segs, -SHIMMER_AMP if i % 2 == 0 else SHIMMER_AMP, 0.0)
+                for i in range(segs + 1)]
+        shim = brlan.Animator("P_Shimmer", [brlan.Tag(brlan.RLTS, [
+            brlan.Channel(0x01, keys, index=0)])], is_material=True)
+        return [shim]
+    return []
+
+
+def _effect_palette(variant):
+    return NOISE_TEXS if variant == "tv" else None
 
 
 def _banner_start_brlan(variant="base"):
@@ -465,20 +505,16 @@ def _banner_start_brlan(variant="base"):
         brlan.Channel(brlan.T_X, [(0, -440.0, 0.0), (LOGO_IN_PEAK, -134.0, 0.0),
                                   (LOGO_IN_END, -154.0, 0.0),
                                   (SHOT_PAN_END, -154.0, 0.0)])])])
-    anims = [screenshot, cover]
-    palette = None
-    if variant == "tv":
-        anims += _effect_anims(brlan, SHOT_PAN_END)
-        palette = NOISE_TEXS
-    return brlan.build(SHOT_PAN_END, anims, loop=False, palette_names=palette)
+    anims = [screenshot, cover] + _effect_anims(brlan, variant, SHOT_PAN_END)
+    return brlan.build(SHOT_PAN_END, anims, loop=False, palette_names=_effect_palette(variant))
 
 
 def _banner_loop_brlan(variant):
-    if variant != "tv":
+    if variant not in EFFECT_TEX:
         return None
     import brlan
-    return brlan.build(TV_LOOP, _effect_anims(brlan, TV_LOOP),
-                       loop=True, palette_names=NOISE_TEXS)
+    return brlan.build(TV_LOOP, _effect_anims(brlan, variant, TV_LOOP),
+                       loop=True, palette_names=_effect_palette(variant))
 
 
 def compose_clean_banner(tree_dir, variant="base"):
@@ -503,9 +539,9 @@ def compose_clean_banner(tree_dir, variant="base"):
     for t in BANNER_RUNTIME_TEX:
         shutil.copyfile(placeholder, os.path.join(timg, t))
         add_file("/arc/timg/" + t)
-    if variant == "tv":
-        for t, (src, fmt, ws, wt) in TV_EFFECT_TEX.items():
-            tpl, _ = png2tpl.png_to_tpl(os.path.join(TVFX_DIR, src), fmt, ws, wt)
+    if variant in EFFECT_TEX:
+        for t, (src, fmt, ws, wt) in EFFECT_TEX[variant].items():
+            tpl, _ = png2tpl.png_to_tpl(os.path.join(EFFECT_DIR[variant], src), fmt, ws, wt)
             open(os.path.join(timg, t), "wb").write(tpl)
             add_file("/arc/timg/" + t)
 

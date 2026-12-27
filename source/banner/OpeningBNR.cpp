@@ -873,10 +873,18 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 
 	// Pick the banner template by the system's effect family (roms.conf `effect`).
 	// Only variants whose BANNER member has been composed are mapped here; anything
-	// else falls back to the clean base banner. (tv done; dmg pending.)
+	// else falls back to the clean base banner.
 	const char *bnrFile = "rom_banner.bnr";
-	if (sys && strcasecmp(sys->effect, "tv") == 0 && Resources::GetFileSize("rom_banner_tv.bnr") > 0)
-		bnrFile = "rom_banner_tv.bnr";
+	if (sys && sys->effect[0])
+	{
+		const char *variant = NULL;
+		if (strcasecmp(sys->effect, "tv") == 0)
+			variant = "rom_banner_tv.bnr";
+		else if (strcasecmp(sys->effect, "dmg") == 0)
+			variant = "rom_banner_dmg.bnr";
+		if (variant && Resources::GetFileSize(variant) > 0)
+			bnrFile = variant;
+	}
 
 	CustomBanner *banner = new CustomBanner;
 	banner->LoadBanner(Resources::GetFile(bnrFile), Resources::GetFileSize(bnrFile));
