@@ -363,7 +363,10 @@ TV_EFFECT_TEX = {
     "Noise1.tpl":   ("tv_noise_1.png", 1, 1, 1),
     "Noise2.tpl":   ("tv_noise_2.png", 1, 1, 1),
     "Noise3.tpl":   ("tv_noise_3.png", 1, 1, 1),
-    "Gradient.tpl": ("tv_gradient.png", 1, 1, 1),
+    # RGBA8 (not I8): GX samples I8 intensity into the ALPHA channel too, so a dark
+    # I8 gradient is also near-transparent on hardware (invisible). RGBA8 keeps the
+    # luminance in RGB with alpha=255; the pane base alpha (GRADIENT_ALPHA) sets strength.
+    "Gradient.tpl": ("tv_gradient.png", 6, 1, 1),
     "Vignette.tpl": ("tv_vignette.png", 6, 0, 0),
 }
 # dmg: a tiny 6x6 grid cell tiled to fill via REPEAT (keeps cells at native 6px

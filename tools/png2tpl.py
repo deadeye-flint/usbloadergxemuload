@@ -118,7 +118,11 @@ def decode_i8(w, h, data):
                     v = data[p]; p += 1
                     x, y = tx + i, ty + j
                     if x < w and y < h:
-                        o = (y * w + x) * 4; out[o] = out[o + 1] = out[o + 2] = v; out[o + 3] = 255
+                        # GX_TF_I8 replicates intensity into ALL FOUR channels, incl.
+                        # alpha (so a dark I8 texel is also transparent). Mirror that here
+                        # so the preview is truthful; a prior A=255 masked an invisible
+                        # (dark-I8) gradient on hardware.
+                        o = (y * w + x) * 4; out[o] = out[o + 1] = out[o + 2] = out[o + 3] = v
     return bytes(out)
 
 

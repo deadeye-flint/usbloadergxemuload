@@ -179,7 +179,9 @@ EFFECT_ART = {
     "Noise2.tpl":   ("tv_noise_2.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
     "Noise3.tpl":   ("tv_noise_3.png", png2tpl.I8,    png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
     "Vignette.tpl": ("tv_vignette.png", png2tpl.RGBA8, png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
-    "Gradient.tpl": ("tv_gradient.png", png2tpl.I8,    png2tpl.GX_REPEAT, png2tpl.GX_REPEAT),
+    # RGBA8, not I8: GX replicates I8 intensity into alpha, so a dark gradient would be
+    # near-transparent (invisible) on hardware. RGBA8 keeps alpha=255; pane alpha sets strength.
+    "Gradient.tpl": ("tv_gradient.png", png2tpl.RGBA8, png2tpl.GX_REPEAT, png2tpl.GX_REPEAT),
     "Grid.tpl":     ("grid.png",       png2tpl.RGBA8, png2tpl.GX_CLAMP,  png2tpl.GX_CLAMP),
     "Shimmer.tpl":  ("shimmer.png",    png2tpl.RGBA8, png2tpl.GX_REPEAT, png2tpl.GX_REPEAT),
 }
