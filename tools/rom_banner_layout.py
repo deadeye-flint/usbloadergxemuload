@@ -336,7 +336,7 @@ def rom_banner(b):
 # 608x456 canvas. Image panes are runtime-filled by texture name (see
 # CreateROMBanner, Phase C); solid rects + the label use the stock texture-less
 # materials.
-BANNER_RUNTIME_TEX = ["Screenshot.tpl", "Gamelogo.tpl", "EmuLogo.tpl",
+BANNER_RUNTIME_TEX = ["Screenshot.tpl", "Cover.tpl", "EmuLogo.tpl",
                       "Players.tpl", "Rating.tpl"]
 
 
@@ -352,7 +352,7 @@ def _clean_banner_brlyt(b):
         material=mat[src_tex], vertex_white=True)
     children = [
         img("P_Screenshot", "Screenshot.tpl", (0, 0, 0),       (608, 456)),
-        img("P_Logo",       "Gamelogo.tpl",   (-124, 108, 0),  (240, 180)),
+        img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
         b.build_solid_rect("P_RateBg",    (195, -63, 0),  (18, 62),  (0, 0, 0, 255)),
         img("P_Players",    "Players.tpl",    (195, -63, 0),   (16, 60)),
@@ -382,12 +382,12 @@ def _banner_start_brlan():
     # P_Screenshot: ty 0 -> +112 (moves up until its bottom reaches y=344).
     screenshot = brlan.Animator("P_Screenshot", [brlan.Tag(brlan.RLPA, [
         brlan.Channel(brlan.T_Y, [(0, 0.0, 0.0), (SHOT_PAN_END, 112.0, 0.0)])])])
-    # P_Logo: tx from off the left edge, slight overshoot past the final x, settle.
-    logo = brlan.Animator("P_Logo", [brlan.Tag(brlan.RLPA, [
-        brlan.Channel(brlan.T_X, [(0, -440.0, 0.0), (LOGO_IN_PEAK, -104.0, 0.0),
-                                  (LOGO_IN_END, -124.0, 0.0),
-                                  (SHOT_PAN_END, -124.0, 0.0)])])])
-    return brlan.build(SHOT_PAN_END, [screenshot, logo], loop=False)
+    # P_Cover: tx from off the left edge, slight overshoot past the final x, settle.
+    cover = brlan.Animator("P_Cover", [brlan.Tag(brlan.RLPA, [
+        brlan.Channel(brlan.T_X, [(0, -440.0, 0.0), (LOGO_IN_PEAK, -134.0, 0.0),
+                                  (LOGO_IN_END, -154.0, 0.0),
+                                  (SHOT_PAN_END, -154.0, 0.0)])])])
+    return brlan.build(SHOT_PAN_END, [screenshot, cover], loop=False)
 
 
 def compose_clean_banner(tree_dir):

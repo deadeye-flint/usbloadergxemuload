@@ -889,21 +889,21 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	if (shot)
 		free(shot);
 
-	// 2) Game logo: logos/<title>.png, aspect-fit into its pane; hide if absent.
-	int logoW, logoH;
-	if (!banner->GetBannerPaneSize("P_Logo", &logoW, &logoH)) { logoW = 240; logoH = 180; }
-	u8 *logo = NULL;
-	u32 logoSize = 0;
+	// 2) Cover: covers/<title>.png, aspect-fit into its pane; hide if absent.
+	int coverW, coverH;
+	if (!banner->GetBannerPaneSize("P_Cover", &coverW, &coverH)) { coverW = 180; coverH = 180; }
+	u8 *cover = NULL;
+	u32 coverSize = 0;
 	if (art)
-		logo = LoadRomArtPng(header, art->logo, &logoSize);
-	bool logoOk = false;
-	if (logo)
+		cover = LoadRomArtPng(header, art->cover, &coverSize);
+	bool coverOk = false;
+	if (cover)
 	{
-		logoOk = banner->SetBannerPngImageAspect("Gamelogo.tpl", logo, logoSize, logoW, logoH);
-		free(logo);
+		coverOk = banner->SetBannerPngImageAspect("Cover.tpl", cover, coverSize, coverW, coverH);
+		free(cover);
 	}
-	if (!logoOk)
-		banner->SetBannerPaneVisible("P_Logo", false);
+	if (!coverOk)
+		banner->SetBannerPaneVisible("P_Cover", false);
 
 	// 3) Emulator logo: icon.png from the emulator's app dir, aspect-fit; hide if absent.
 	int emuW, emuH;

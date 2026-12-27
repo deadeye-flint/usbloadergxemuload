@@ -188,7 +188,7 @@ def build_model(bnr_path, tex_pngs=None, member="icon"):
         else:
             anim = {"frame_count": 1, "loop": False, "animators": [], "palettes": []}
         canvas = {"w": 608, "h": 456}
-        ASPECT_TEX = {"Gamelogo.tpl", "EmuLogo.tpl"}
+        ASPECT_TEX = {"Cover.tpl", "EmuLogo.tpl"}
         COVER_TEX = {"Screenshot.tpl"}
         SAMPLE = {"P_RateLabel": "PEGI"}
     else:
