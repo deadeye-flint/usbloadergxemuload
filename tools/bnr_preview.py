@@ -196,9 +196,13 @@ def build_model(bnr_path, tex_pngs=None, member="icon"):
         else:
             anim = {"frame_count": 1, "loop": False, "animators": [], "palettes": []}
         canvas = {"w": 608, "h": 456}
-        ASPECT_TEX = {"Cover.tpl", "Studio.tpl", "EmuLogo.tpl"}
+        ASPECT_TEX = {"Cover.tpl", "Studio.tpl", "EmuLogo.tpl", "SystemIcon.tpl"}
         COVER_TEX = {"Screenshot.tpl"}
-        SAMPLE = {"P_RateLabel": "PEGI"}
+        # Sample text for the fallback panes (hidden at runtime unless their art is
+        # missing; shown here if toggled on). P_StudioText = publisher, P_CoverText
+        # = game name.
+        SAMPLE = {"P_RateLabel": "PEGI", "P_StudioText": "Nintendo",
+                  "P_CoverText": "Super Metroid"}
     else:
         files = extract_member(bnr_path, "icon.bin")
         brlyt = next(v for k, v in files.items() if k.endswith("icon.brlyt"))
