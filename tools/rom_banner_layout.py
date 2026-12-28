@@ -421,6 +421,13 @@ def _clean_banner_brlyt(b, variant="base"):
     # y = -33 - 50/2 = -58: top-left (60, 261), 130x50 -> centre T=(-179, -58).
     content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
+        # Twin text pane over the cover: the last cover fallback (cover -> title ->
+        # logo art, then this game-name text). Hidden by default; CreateROMBanner
+        # shows exactly one of P_Cover / P_CoverText. Cloned from the stock
+        # texture-less T_name txt1 so it needs no texture/material surgery.
+        b.clone_pane("T_name", "P_CoverText", translate=(-154, 108, 0),
+                     size=(180, 180), scale=(1.0, 1.0), visible=False,
+                     font_size=22.0, text_height=180.0),
         img("P_Studio",     "Studio.tpl",     (-179, -58, 0),  (130, 50)),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]

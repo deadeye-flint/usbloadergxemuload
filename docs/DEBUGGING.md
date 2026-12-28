@@ -83,17 +83,19 @@ ROMIcon[<romname>] sys=<system> bnr=<rom_banner*.bnr>
 
 | Layer | Folder it reads (`RomArtPaths.cpp`) |
 |-------|-------------------------------------|
-| screenshot | emulator cover/artwork/screenshot folder, per `Settings.RomImageType` |
+| screenshot | `…/screenshots/<romname>.png` |
 | title | `…/titles/<romname>.png` (sibling of the cover folder) |
 | logo | `…/logos/<romname>.png` (sibling of the cover folder) |
 | console | the `icon = …` path in `roms.conf` (per-system, not per-ROM) |
 
-A path printed for a layer means a real file was found and drawn; a `(…)` note means
-it fell back. Whichever layer prints the offending path owns the picture you see.
+Each layer reads exactly one folder (no `RomImageType` cross-folder cascade — that
+setting was removed). A path printed for a layer means a real file was found and
+drawn; a `(…)` note means it fell back. Whichever layer prints the offending path
+owns the picture you see.
 
 > **Temporary:** this block (and the capture plumbing in `CreateROMIcon` /
-> `LoadROMPreviewPng` / `LoadRomArtPng`) is a diagnostic — remove it once the
-> stray-artwork question is settled.
+> `LoadRomArtPng`) is a diagnostic — remove it once the stray-artwork question is
+> settled.
 
 ### 3. Launch — `source/homebrewboot/BootROM.cpp`
 

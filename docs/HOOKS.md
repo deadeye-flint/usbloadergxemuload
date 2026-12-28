@@ -250,12 +250,13 @@ int BootROM(struct discHdr *header)
 A ROM branch at the **top** of `LoadCoverImage()` returns early for
 `TYPE_GAME_ROM` (the GameTDB-ID lookup can't match a synthetic ROM id anyway).
 Lookup order:
-1. Emulator art folder for the ROM **filename** (via `RomArtName(header->path)`, not
-   `header->title`), selected by `Settings.RomImageType` (cover / artwork / screenshot
-   — see `RomArtPaths.cpp`, ROM_ARTWORK.md §7). Art is keyed by filename because
-   `header->title` may hold a prettier sidecar `<title>`, whereas ArtFetcher GX names
-   every PNG after the ROM filename (commit `af3092d5`). The same `RomArtName` key is
-   used by the detail banner (`OpeningBNR.cpp`).
+1. The emulator's **box cover** folder (`art.cover`) for the ROM **filename** (via
+   `RomArtName(header->path)`, not `header->title` — see `RomArtPaths.cpp`,
+   ROM_ARTWORK.md §2). Cover views always use the cover folder; there is no art-type
+   setting (the old `Settings.RomImageType` was removed). Art is keyed by filename
+   because `header->title` may hold a prettier sidecar `<title>`, whereas ArtFetcher
+   GX names every PNG after the ROM filename (commit `af3092d5`). The same
+   `RomArtName` key is used by the detail banner (`OpeningBNR.cpp`).
 2. Generic `nocover.png` / `nocoverFlat.png` — same as the Wii/GC modes (and the
    3D box view substitutes `nocoverFull.png` via `BoxCover`). ROMs deliberately
    have no per-system cover fallback (the channel-icon view has its own dedicated

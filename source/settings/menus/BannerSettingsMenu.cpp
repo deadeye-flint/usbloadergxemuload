@@ -33,13 +33,6 @@ static const char * OnOffText[] =
 	trNOOP( "ON" )
 };
 
-static const char * RomImageText[] =
-{
-	trNOOP( "Screenshot" ),
-	trNOOP( "Cover" ),
-	trNOOP( "Artwork" )
-};
-
 BannerSettingsMenu::BannerSettingsMenu()
 	: SettingsMenu(tr("Banner Settings"), &GuiOptions, MENU_NONE)
 {
@@ -53,7 +46,6 @@ BannerSettingsMenu::BannerSettingsMenu()
 	Options->SetName(Idx++, "%s", tr( "Frame Projection Width" ));
 	Options->SetName(Idx++, "%s", tr( "Frame Projection Height" ));
 	Options->SetName(Idx++, "%s", tr( "GC Banner Scale" ));
-	Options->SetName(Idx++, "%s", tr( "ROM Preview Image" ));
 
 	SetOptionValues();
 }
@@ -88,9 +80,6 @@ void BannerSettingsMenu::SetOptionValues()
 
 	//! Settings: GC Banner Scale
 	Options->SetValue(Idx++, "%g", Settings.GCBannerScale);
-
-	//! Settings: ROM Preview Image
-	Options->SetValue(Idx++, "%s", tr(RomImageText[Settings.RomImageType]));
 }
 
 int BannerSettingsMenu::GetMenuInternal()
@@ -182,12 +171,6 @@ int BannerSettingsMenu::GetMenuInternal()
 		int ret = OnScreenNumpad(entry, sizeof(entry));
 		if(ret)
 			Settings.GCBannerScale = atof(entry);
-	}
-
-	//! Settings: ROM Preview Image
-	else if (ret == ++Idx)
-	{
-		if (++Settings.RomImageType >= ROM_IMAGE_MAX) Settings.RomImageType = 0;
 	}
 
 	SetOptionValues();

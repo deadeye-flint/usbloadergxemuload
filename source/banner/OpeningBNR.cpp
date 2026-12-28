@@ -515,57 +515,6 @@ CustomBanner *OpeningBNR::CreateGCIcon(const discHdr *header)
 	return newBanner;
 }
 
-//! Load the best available preview PNG for a ROM into a freshly malloc'd buffer.
-//! Lookup order mirrors the ROM branch of LoadCoverImage. primaryType (a
-//! ROM_IMAGE_* value) is tried first, then the remaining two folders; this is
-//! how the Settings.RomImageType preference feeds the artwork (docs/ROM_ARTWORK.md
-//! §7). The art folders come from the emulator's settings.xml (or the art_path
-//! override). Caller must free() *buffer. Returns true and fills *buffer/*size.
-//! If matchedPath is non-NULL (>=300 bytes) it receives the path that was loaded.
-static bool LoadROMPreviewPng(const discHdr *header, const RomSystem *sys, u8 **buffer, u32 *size, int primaryType, char *matchedPath = NULL)
-{
-	char path[300];
-	*buffer = NULL;
-	*size = 0;
-	if (matchedPath)
-		matchedPath[0] = '\0';
-
-	if (sys)
-	{
-		const RomArtFolders &art = GetRomArtFolders(sys);
-		const std::string *all[3] = { &art.screenshot, &art.cover, &art.artwork };
-		int primIdx = (primaryType == ROM_IMAGE_COVER) ? 1 : (primaryType == ROM_IMAGE_ARTWORK) ? 2 : 0;
-
-		const std::string *folders[3];
-		folders[0] = all[primIdx];
-		int k = 1;
-		for (int i = 0; i < 3; ++i)
-			if (i != primIdx)
-				folders[k++] = all[i];
-
-		for (int i = 0; i < 3; ++i)
-		{
-			if (folders[i]->empty())
-				continue;
-			char artName[256];
-			RomArtName(header->path, artName, sizeof(artName));
-			snprintf(path, sizeof(path), "%s%s.png", folders[i]->c_str(), artName);
-			if (CheckFile(path))
-			{
-				LoadFileToMem(path, buffer, size);
-				if (*buffer)
-				{
-					if (matchedPath)
-						snprintf(matchedPath, 300, "%s", path);
-					return true;
-				}
-			}
-		}
-	}
-
-	return false;
-}
-
 //! Fill a named icon texture with one opaque colour. GX_TF_RGBA8 is tiled in
 //! 4x4 blocks (16 AR pairs then 16 GB pairs); for a solid colour a single tile
 //! stretched over the pane is enough, so no PNG/asset is needed for the backdrop.
@@ -627,6 +576,58 @@ static std::string WrapIconTitle(const char *title)
 	return t;
 }
 
+// The banner's P_CoverText pane (180px wide, 22px font) also has no auto-wrap, so
+// a long game name used as the cover fallback would overflow. Unlike the icon
+// (two balanced lines) the taller pane fits several lines, so greedily word-wrap:
+// pack words onto a line until the next one would exceed the glyph budget, then
+// break. A single word longer than a line is hard-split. Short titles pass through.
+static std::string WrapBannerTitle(const char *title)
+{
+	std::string t = title ? title : "";
+	const size_t kMaxLine = 14;            // ~glyph budget for 22px across a 180px pane
+	std::string out;
+	size_t lineLen = 0;
+	size_t i = 0;
+	while (i < t.size())
+	{
+		size_t j = i;                      // [i, j) = the next word (run of non-spaces)
+		while (j < t.size() && t[j] != ' ')
+			j++;
+		size_t wordLen = j - i;
+
+		if (lineLen > 0 && lineLen + 1 + wordLen > kMaxLine)
+		{
+			out.push_back('\n');           // word won't fit: wrap to a fresh line
+			lineLen = 0;
+		}
+		else if (lineLen > 0)
+		{
+			out.push_back(' ');            // keep the single separating space
+			lineLen += 1;
+		}
+
+		if (wordLen > kMaxLine)
+		{
+			for (size_t k = i; k < j; k++) // word longer than a line: hard-split it
+			{
+				if (lineLen == kMaxLine) { out.push_back('\n'); lineLen = 0; }
+				out.push_back(t[k]);
+				lineLen++;
+			}
+		}
+		else
+		{
+			out.append(t, i, wordLen);
+			lineLen += wordLen;
+		}
+
+		i = j;                             // skip the run of spaces between words
+		while (i < t.size() && t[i] == ' ')
+			i++;
+	}
+	return out;
+}
+
 CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 {
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
@@ -655,14 +656,16 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");
 	u32 defltSize = Resources::GetFileSize("channel_rom_default_screen.png");
 
-	// Preview image (screenshot/cover/artwork per RomImageType) — reused as the
-	// title fallback, so load it once.
+	// Screenshot art (screenshots/<title>.png) — also the title layer's fallback,
+	// so load it once. No cover/artwork cascade: the screenshot pane shows the
+	// screenshot art or the baked default screen, nothing else.
 	u8 *preview = NULL;
 	u32 previewSize = 0;
 	char dbgPreview[300] = "";
 	char dbgTitle[300] = "";
 	char dbgLogo[300] = "";
-	LoadROMPreviewPng(header, sys, &preview, &previewSize, Settings.RomImageType, dbgPreview);
+	if (art)
+		preview = LoadRomArtPng(header, art->screenshot, &previewSize, dbgPreview);
 
 	// Screenshot/Title fill their panes by CROPPING to the pane aspect (object-fit:
 	// cover), so wide (e.g. GBA) or tall art fills the tile without distortion
@@ -917,33 +920,53 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");
 	u32 defltSize = Resources::GetFileSize("channel_rom_default_screen.png");
 
-	// 1) Screenshot: crop to the pane's 4:3 at native resolution so GX's nearest
-	//    filter keeps the pixels crisp when it scales the quad to full width.
+	// 1) Screenshot: screenshots/<title>.png cropped to the pane's 4:3 at native
+	//    resolution so GX's nearest filter keeps the pixels crisp when it scales the
+	//    quad to full width; else the baked default screen. Screenshot art only — no
+	//    cover/artwork cascade.
 	int shotW, shotH;
 	if (!banner->GetBannerPaneSize("P_Screenshot", &shotW, &shotH)) { shotW = 608; shotH = 456; }
 	u8 *shot = NULL;
 	u32 shotSize = 0;
-	LoadROMPreviewPng(header, sys, &shot, &shotSize, Settings.RomImageType);
+	if (art)
+		shot = LoadRomArtPng(header, art->screenshot, &shotSize);
 	if (!shot || !banner->SetBannerPngImageCroppedNative("Screenshot.tpl", shot, shotSize, shotW, shotH))
 		banner->SetBannerPngImageCroppedNative("Screenshot.tpl", deflt, defltSize, shotW, shotH);
 	if (shot)
 		free(shot);
 
-	// 2) Cover: covers/<title>.png, aspect-fit into its pane; hide if absent.
+	// 2) Cover: covers/<title>.png, else title, else logo (all aspect-fit into the
+	//    cover pane); the final fallback is the game name as text in the twin
+	//    P_CoverText pane. Only the chosen twin stays visible.
 	int coverW, coverH;
 	if (!banner->GetBannerPaneSize("P_Cover", &coverW, &coverH)) { coverW = 180; coverH = 180; }
-	u8 *cover = NULL;
-	u32 coverSize = 0;
-	if (art)
-		cover = LoadRomArtPng(header, art->cover, &coverSize);
 	bool coverOk = false;
-	if (cover)
+	if (art)
 	{
-		coverOk = banner->SetBannerPngImageAspect("Cover.tpl", cover, coverSize, coverW, coverH);
-		free(cover);
+		const std::string *chain[3] = { &art->cover, &art->title, &art->logo };
+		for (int i = 0; i < 3 && !coverOk; ++i)
+		{
+			u32 sz = 0;
+			u8 *png = LoadRomArtPng(header, *chain[i], &sz);
+			if (png)
+			{
+				coverOk = banner->SetBannerPngImageAspect("Cover.tpl", png, sz, coverW, coverH);
+				free(png);
+			}
+		}
 	}
-	if (!coverOk)
+	if (coverOk)
+	{
+		banner->SetBannerPaneVisible("P_CoverText", false);
+	}
+	else
+	{
+		// No cover/title/logo art (or all failed to decode): show the game name as
+		// text and hide the image pane so its template texture never bleeds.
 		banner->SetBannerPaneVisible("P_Cover", false);
+		banner->SetBannerPaneVisible("P_CoverText", true);
+		banner->SetBannerText("P_CoverText", WrapBannerTitle(GameTitles.GetTitle(header)).c_str());
+	}
 
 	// 3) Emulator logo: icon.png from the emulator's app dir, aspect-fit; hide if absent.
 	int emuW, emuH;

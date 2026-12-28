@@ -50,11 +50,16 @@ after the filename, so lookups must key off the filename to match (commit
 
 | Folder | Content | Used for |
 |--------|---------|----------|
-| `covers/<title>.png` | box cover | cover views, preview fallback |
-| `screenshots/<title>.png` | in-game shot | default preview, icon screenshot layer |
-| `artwork/<title>.png` | key art | detail banner (artwork-first) |
-| `logos/<title>.png` | transparent game logo / "wheel" | icon logo layer |
-| `titles/<title>.png` | title screen | icon title layer |
+| `covers/<title>.png` | box cover | cover views (only source); detail-banner cover pane (1st choice) |
+| `screenshots/<title>.png` | in-game shot | icon + banner screenshot layer |
+| `artwork/<title>.png` | key art | **currently unused** — still resolved/logged (`RomArtPaths.cpp`) but no display code reads it (was the old artwork-first banner source) |
+| `logos/<title>.png` | transparent game logo / "wheel" | icon logo layer; detail-banner cover fallback (3rd) |
+| `titles/<title>.png` | title screen | icon title layer; detail-banner cover fallback (2nd) |
+
+Each layer reads **one** folder — there is no cross-folder cascade for a single
+pane. Fallbacks are between a pane's own folder, then a sibling art folder, then a
+baked default or text (see §6/§7). The removed `RomImageType` setting used to let a
+pane try several folders in a user-chosen order; that is gone.
 
 Plus a **per-system console icon** (not per-ROM): the `roms.conf` `icon =` key
 (`RomSystem::icon`), a small ~32×32 PNG.
@@ -220,7 +225,7 @@ picks image-or-fallback per layer:
 |---|---|---|---|
 | `P_Background` / `Background.tpl` | solid black, `SetIconSolid` (runtime 4×4 RGBA8) | — | 128×96 |
 | `P_Title` / `Title.tpl` | `titles/<title>.png` | screenshot → `channel_rom_default_screen.png` | 128×96, cover-crop |
-| `P_Screenshot` / `Screenshot.tpl` | `LoadROMPreviewPng` (RomImageType, §8) | `channel_rom_default_screen.png` | 128×96, cover-crop (no distortion) |
+| `P_Screenshot` / `Screenshot.tpl` | `screenshots/<title>.png` (`LoadRomArtPng`) | `channel_rom_default_screen.png` | 128×96, cover-crop (no distortion) |
 | `P_Gamelogo` / `Gamelogo.tpl` | `logos/<title>.png` (aspect-padded) | **`T_Gamelogo` text** = game name | 115×86 (90% window) centred; pop-in scale (brlan) |
 | `P_Console` / `Console.tpl` | `roms.conf` `icon` (aspect-padded) | **`T_Console` text** = console name | 32×32 @ `(43,−27)` bottom-right, 5px border |
 
@@ -260,19 +265,30 @@ window, so scale `1/0.9 ≈ 1.11` reaches 100% of the window at the overshoot pe
 ## 7. The detail banner (`CreateROMBanner` + `rom_banner_layout.py`)
 
 Opened when a ROM is clicked (HOOKS.md §5: `OpenClickedGame` → `BannerWindow`;
-`GameWindow::BootGame` short-circuits ROMs to `BootROM`). Mirrors
-`CreateGCBanner`. Key `banner.brlyt` panes (dump with `rom_banner_layout.py`):
+`GameWindow::BootGame` short-circuits ROMs to `BootROM`). The banner is a **clean,
+built-from-scratch layout** (not the stock HBC `HBPic` template) authored by
+`rom_banner_layout.py compose` and filled by `CreateROMBanner`. Panes (dump with
+`rom_banner_layout.py dump`; z-order back→front):
 
-| Pane / texture | Filled by | Content |
-|---|---|---|
-| `HBPic` / `HBPicSha` (`HBPic.tpl`) | `CreateROMBanner` | **artwork-first** preview (enlarged quad) |
-| `bg*` (`bg.tpl`) | `CreateROMBanner` | `gc_banner_bg.png` backdrop |
-| `T_name` (text) | `CreateROMBanner` | ROM title |
-| `T_PF` (text) | `CreateROMBanner` | system name ("NES") |
-| metadata panes (`T_coder`, `T_release*`, `T_version*`, `Line*`) | hidden via `SetBannerPaneVisible` | — |
+| Pane / texture | Source (code) | Fallback | Notes |
+|---|---|---|---|
+| `P_Screenshot` / `Screenshot.tpl` | `screenshots/<title>.png` (`LoadRomArtPng`) | `channel_rom_default_screen.png` | full 608×456 canvas, native cover-crop; pans up in the intro |
+| `P_Cover` / `Cover.tpl` | `covers/<title>.png` → `titles/<title>.png` → `logos/<title>.png` (aspect-fit, first that exists) | **`P_CoverText` text** = game name | slides in from the left |
+| `P_CoverText` (`txt1`) | game name via `SetBannerText` (wrapped by `WrapBannerTitle`) | — | hidden unless the whole cover chain is empty; twin of `P_Cover`, only one shown |
+| `P_Studio` / `Studio.tpl` | `data/images/logo_studio/<publisher>.png` (baked, matched case-insensitively) | hidden | publisher logo |
+| `P_EmuLogo` / `EmuLogo.tpl` | emulator `icon.png` from the app dir | hidden | which emulator launches it |
+| `P_Players` / `Players.tpl` (+ `P_RateBg`) | `wiimote{1-4}.png` if player count known | panes hidden | from the sidecar metadata |
+| `P_Rating` / `Rating.tpl` (+ `P_RateLabel`, `P_RateLabelBg`) | `pegi_*.png` + board label if rated | panes hidden | PEGI→USK→ESRB priority (see `GetRomBannerMeta`) |
 
-The detail window is **fixed to artwork-first** regardless of `RomImageType`, so
-the close-up always shows the richest art.
+Effect variants (`rom_banner_tv.bnr` / `_dmg.bnr`, chosen by `roms.conf` `effect`)
+add animated overlay panes (`P_Effect`/`P_Gradient`/`P_Vignette` or
+`P_Grid`/`P_Shimmer`) between the content and the rating UI — see §10.
+
+The screenshot and cover layers read **their own** folders only (no RomImageType
+cascade). The cover's one cross-folder reach is the title→logo fallback above,
+ending in the wrapped game-name text; `WrapBannerTitle` (`OpeningBNR.cpp`) greedily
+word-wraps the name to a ~14-glyph budget for the 180px pane (cf. the icon's
+`WrapIconTitle`).
 
 ---
 
@@ -295,10 +311,12 @@ the close-up always shows the richest art.
 - `SetIconText(pane, str)`, `SetIconPaneVisible(pane, bool)` — icon member
   (added for the fallback text panes; mirror the banner versions on `layout_icon`).
 
-`RomImageType` (`SettingsEnums.h`: SCREENSHOT/COVER/ARTWORK; default SCREENSHOT)
-sets the preview folder tried first (then the other two) in `LoadROMPreviewPng`.
-Toggled in **Settings → Banner Settings → "ROM Preview Image"**. Governs the
-cover views (§1) and the icon screenshot layer; the detail banner ignores it.
+There is **no user setting** for which art a pane shows — each surface has a fixed
+source and fallback chain (§1, §6, §7). The former `RomImageType` setting (and its
+**Banner Settings → "ROM Preview Image"** menu row, the `LoadROMPreviewPng` helper,
+and the `ROM_IMAGE_*` enum) were removed: the effect was unclear to users and a
+per-pane fixed layout is more predictable. Cover views now always use the box
+cover; the icon/banner panes use the fixed layers above.
 
 ---
 

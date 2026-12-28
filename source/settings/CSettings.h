@@ -207,7 +207,6 @@ class CSettings
 		float BannerProjectionWidth;
 		float BannerProjectionHeight;
 		float GCBannerScale;
-		short RomImageType;
 		short GameCubeMode;
 		short GameCubeSource;
 		short MultiDiscPrompt;
