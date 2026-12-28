@@ -741,37 +741,9 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		newBanner->SetIconPaneVisible("P_Gamelogo", false);
 	}
 
-	// 4) Console-icon layer: roms.conf 'icon' (aspect-padded square); else the
-	//    console name as text in the twin T_Console pane.
-	u8 *icoData = NULL;
-	u32 icoSize = 0;
-	if (sys && sys->icon[0] && CheckFile(sys->icon))
-		LoadFileToMem(sys->icon, &icoData, &icoSize);
-	bool conOk = false;
-	if (icoData)
-	{
-		int conW, conH;
-		if (!newBanner->GetIconPaneSize("P_Console", &conW, &conH))
-		{
-			conW = 64;
-			conH = 64;
-		}
-		conOk = newBanner->SetIconPngImageAspect("Console.tpl", icoData, icoSize, conW, conH);
-		free(icoData);
-	}
-	if (conOk)
-	{
-		newBanner->SetIconPaneVisible("T_Console", false);
-	}
-	else
-	{
-		// No console icon, or it failed to decode: fall back to the console name
-		// text and hide the image pane so its template texture never bleeds.
-		newBanner->SetIconText("T_Console", sys ? sys->name : "");
-		newBanner->SetIconPaneVisible("P_Console", false);
-	}
-
-	// 5) Solid black backdrop, visible behind the logo + console in the final stage.
+	// 4) Solid black backdrop, visible behind the logo in the final stage. (The
+	//    system/console badge was removed from the icon; the system icon now lives
+	//    on the detail banner -- see CreateROMBanner.)
 	SetIconSolid(newBanner, "Background.tpl", 0, 0, 0);
 
 	// NB: no per-icon gprintf here. With DEBUG_TO_FILE every gprintf does a full
@@ -1061,7 +1033,7 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	}
 	else
 	{
-		banner->SetBannerPaneVisible("P_RateBg", false);
+		banner->SetBannerPaneVisible("P_PlayersBG", false);
 		banner->SetBannerPaneVisible("P_Players", false);
 	}
 
@@ -1076,6 +1048,28 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 		banner->SetBannerPaneVisible("P_Rating", false);
 		banner->SetBannerPaneVisible("P_RateLabelBg", false);
 		banner->SetBannerPaneVisible("P_RateLabel", false);
+	}
+
+	// System-icon badge: data/images/icon_system/<system name>.png (baked into the
+	// app, matched case-insensitively like the studio logos), aspect-fit on a
+	// 40%-black backing. Both panes hidden if there's no system or no matching icon.
+	bool sysOk = false;
+	if (sys && sys->name[0])
+	{
+		char icoPng[48];
+		snprintf(icoPng, sizeof(icoPng), "%s.png", sys->name);
+		if (Resources::GetFileSize(icoPng) > 0)
+		{
+			int siW, siH;
+			if (!banner->GetBannerPaneSize("P_SystemIcon", &siW, &siH)) { siW = 64; siH = 64; }
+			sysOk = banner->SetBannerPngImageAspect("SystemIcon.tpl",
+				Resources::GetFile(icoPng), Resources::GetFileSize(icoPng), siW, siH);
+		}
+	}
+	if (!sysOk)
+	{
+		banner->SetBannerPaneVisible("P_SystemIcon", false);
+		banner->SetBannerPaneVisible("P_SystemIconBG", false);
 	}
 
 	return banner;

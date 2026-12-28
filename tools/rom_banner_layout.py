@@ -346,7 +346,7 @@ def rom_banner(b):
 # CreateROMBanner, Phase C); solid rects + the label use the stock texture-less
 # materials.
 BANNER_RUNTIME_TEX = ["Screenshot.tpl", "Cover.tpl", "Studio.tpl", "EmuLogo.tpl",
-                      "Players.tpl", "Rating.tpl"]
+                      "Players.tpl", "Rating.tpl", "SystemIcon.tpl"]
 
 # --- TV effect variant --------------------------------------------------------
 # Reuses the icon's baked effect art (assets-src/tvfx). Flip-book + scroll mirror
@@ -437,15 +437,20 @@ def _clean_banner_brlyt(b, variant="base"):
                      font_size=16.0, text_height=50.0),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]
-    # Rating/players stay ON TOP of the effect so they remain crisp/legible.
+    # Rating/players/system-icon stay ON TOP of the effect so they stay crisp.
+    # The rating group (icon + label + its backing) is left-aligned at X=438; the
+    # system icon badge sits top-left at (518, 262), 64x64, on a 40%-black backing.
+    # Centre-origin conversion: tx = X + W/2 - 304, ty = 228 - (Y + H/2).
     ui = [
-        b.build_solid_rect("P_RateBg",    (195, -63, 0),  (18, 62),  (0, 0, 0, 255)),
+        b.build_solid_rect("P_PlayersBG",  (195, -63, 0),  (18, 62),  (0, 0, 0, 255)),
         img("P_Players",    "Players.tpl",    (195, -63, 0),   (16, 60)),
-        img("P_Rating",     "Rating.tpl",     (240, -63, 0),   (48, 60)),
-        b.build_solid_rect("P_RateLabelBg", (239, -87.5, 0), (46, 13), (0, 0, 0, 255)),
-        b.clone_pane("T_name", "P_RateLabel", translate=(239, -87.5, 0),
+        img("P_Rating",     "Rating.tpl",     (158, -63, 0),   (48, 60)),
+        b.build_solid_rect("P_RateLabelBg", (157, -87.5, 0), (46, 13), (0, 0, 0, 255)),
+        b.clone_pane("T_name", "P_RateLabel", translate=(157, -87.5, 0),
                      size=(46, 13), scale=(1.0, 1.0),
                      font_size=11.0, text_height=13.0),
+        b.build_solid_rect("P_SystemIconBG", (246, -66, 0), (64, 64), (0, 0, 0, 102)),
+        img("P_SystemIcon", "SystemIcon.tpl", (246, -66, 0), (64, 64)),
     ]
     # 3) effect layers (above cover/emu, below the rating UI) for an effect variant.
     #    Material names match the RLTP/RLTS animator names (see _effect_anims).

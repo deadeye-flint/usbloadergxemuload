@@ -61,8 +61,12 @@ pane. Fallbacks are between a pane's own folder, then a sibling art folder, then
 baked default or text (see §6/§7). The removed `RomImageType` setting used to let a
 pane try several folders in a user-chosen order; that is gone.
 
-Plus a **per-system console icon** (not per-ROM): the `roms.conf` `icon =` key
-(`RomSystem::icon`), a small ~32×32 PNG.
+Plus a **per-system icon** (not per-ROM): a small square PNG **baked into the app**
+at `data/images/icon_system/<system name>.png` (e.g. `snes.png`), keyed by the
+`roms.conf` section name (`RomSystem::name`) and matched case-insensitively via
+`Resources`. Shown as the detail-banner badge (`P_SystemIcon`, §7). It used to be a
+badge on the channel icon loaded from an SD/USB path (the old `roms.conf` `icon`
+key); both were removed.
 
 ### Folder resolution — `source/settings/RomArtPaths.cpp`
 
@@ -84,8 +88,9 @@ artwork, logo, title}` (one parse per system). Order:
 
 ### `roms.conf` keys (`source/settings/CRomConfig.cpp`, `RomSystem`)
 
-`dol`, `roms` (required); `art_path`, `icon`, `effect` (optional).
-See `docs/roms.conf.example`.
+`dol`, `roms` (required); `art_path`, `effect` (optional). The system icon is no
+longer a roms.conf key — it's baked per section name (see §2). See
+`docs/roms.conf.example`.
 
 **`effect` = channel-icon effect family** (per system). `CreateROMIcon` picks the
 icon template `.bnr` by this key: `tv` → `rom_banner_tv.bnr` (CRT look), `dmg` →
@@ -109,7 +114,7 @@ finds the U8 magic) and **raw-copies** uncompressed members — so we need an LZ
 | Tool | Purpose |
 |------|---------|
 | `bnrtool.py unpack/repack` | `.bnr` ↔ tree. Writes `manifest.json` listing inner files per member. |
-| `rom_icon_build.py <dir>` | **Icon**: rewrites the `icon` member (5 panes/materials/textures + `icon.brlan`), updates `manifest.json`, self-validates by re-parsing like `Layout::Load`. Owns the animated icon. |
+| `rom_icon_build.py <dir>` | **Icon**: rewrites the `icon` member (4 panes/materials/textures + `icon.brlan`), updates `manifest.json`, self-validates by re-parsing like `Layout::Load`. Owns the animated icon. |
 | `rom_banner_layout.py` | **Banner**: `dump` geometry; edit `banner.brlyt` pane geometry/visibility/z-order (`set_geo`, `reorder`) in `rom_banner()`. Its `rom_icon()` is superseded by `rom_icon_build.py`. |
 | `brlan.py dump/selftest` | RLAN (`.brlan`) encoder + dumper (used by `rom_icon_build.py`). Byte layout mirrors `Animator.cpp`; round-trips stock brlans byte-exact. Supports RLTP + its palette-name table (for the flip-book, §10). |
 | `bnr_preview.py <in.bnr>` | **Offline preview**: standalone HTML replaying the icon animation on a canvas (timing/geometry/crossfades/pop, RLTP flip-book, RLTS scroll). Decodes baked TPLs from the `.bnr`; output defaults to `$TMPDIR`. See below. |
@@ -227,38 +232,38 @@ picks image-or-fallback per layer:
 | `P_Title` / `Title.tpl` | `titles/<title>.png` | screenshot → `channel_rom_default_screen.png` | 128×96, cover-crop |
 | `P_Screenshot` / `Screenshot.tpl` | `screenshots/<title>.png` (`LoadRomArtPng`) | `channel_rom_default_screen.png` | 128×96, cover-crop (no distortion) |
 | `P_Gamelogo` / `Gamelogo.tpl` | `logos/<title>.png` (aspect-padded) | **`T_Gamelogo` text** = game name | 115×86 (90% window) centred; pop-in scale (brlan) |
-| `P_Console` / `Console.tpl` | `roms.conf` `icon` (aspect-padded) | **`T_Console` text** = console name | 32×32 @ `(43,−27)` bottom-right, 5px border |
 
-**Fallback text panes** `T_Gamelogo` / `T_Console` (`txt1`, cloned from the
-banner member) sit over their image twins and render with the **Wii system font**
-(`fnl1` → `wbf1.brfna`, bound by `Layout::Load`; available in banner-grid mode).
-`CreateROMIcon` shows exactly one twin per layer via `SetIconPaneVisible` and sets
-the string via `SetIconText`. Each text pane shares its twin's alpha animation, so
+The system/console badge was **removed** from the channel icon; the per-system
+icon (baked `data/images/icon_system/<name>.png`) now lives on the detail banner
+(§7, `P_SystemIcon`).
+
+**Fallback text pane** `T_Gamelogo` (`txt1`, cloned from the banner member) sits
+over its image twin and renders with the **Wii system font** (`fnl1` →
+`wbf1.brfna`, bound by `Layout::Load`; available in banner-grid mode).
+`CreateROMIcon` shows exactly one of the pair via `SetIconPaneVisible` and sets
+the string via `SetIconText`. The text pane shares its twin's alpha animation, so
 the fallback crossfades identically (`Textbox::Draw` applies the pane alpha). The
-text material is a `texmap=0` colour material (mat index 5); `fnl1` + the two
-`txt1` panes are added by `rom_icon_build.py` (which lifts the `txt1`/material
-templates from the banner member).
+text material is a `texmap=0` colour material (mat index = number of image panes);
+`fnl1` + the `txt1` pane are added by `rom_icon_build.py` (which lifts the
+`txt1`/material templates from the banner member).
 
 **Animation timeline** (loop = **900 frames** ≈ 15 s @60 fps; PAL50 ~20%
-faster). Alpha via `RLVC 0x10`; logo pop scale via `RLPA` targets 6/7:
+faster). Alpha via `RLVC 0x10`; logo pop scale via `RLPA`:
 
 | Frames | Stage |
 |--------|-------|
-| 0–240 | Title full-screen + Console badge (bottom-right), α255; screenshot/logo α0 |
-| 180–210 | Console badge fades out (0.5 s before the title crossfade) |
+| 0–240 | Title full-screen, α255; screenshot/logo α0 |
 | 240–270 | Crossfade Title → Screenshot |
 | 270–690 | Screenshot α255, fills window (no zoom/pan) — 7 s |
 | 570–630 | Game logo pops in **over** the screenshot: α0→255 + scale 0.6→1.11 (100% window)→1.0 (90%) |
 | 690–720 | Screenshot fades to black; logo holds |
 | 720–840 | Logo over black, hold (2 s) |
-| 840–900 | Logo pops back **out** (reverse of the pop-in: scale 1.0→1.11→0.6, α→0) as Title+Console fade back in; loop |
+| 840–900 | Logo pops back **out** (reverse of the pop-in: scale 1.0→1.11→0.6, α→0) as the Title fades back in; loop |
 
-The Console badge fades **out** 0.5 s before the title crossfade, but fades back
-**in** with the title at the loop. The logo's pop-out is the exact time-reverse
-of its pop-in. The fallback text twins (`T_Console`, `T_Gamelogo`) share their
-image twin's alpha only — the logo's pop scale is not applied to `T_Gamelogo`
-(scaling system-font text reads poorly). Pop scale: base pane is 90% of the
-window, so scale `1/0.9 ≈ 1.11` reaches 100% of the window at the overshoot peak.
+The logo's pop-out is the exact time-reverse of its pop-in. The fallback text twin
+(`T_Gamelogo`) shares its image twin's alpha only — the logo's pop scale is not
+applied to it (scaling system-font text reads poorly). Pop scale: base pane is 90%
+of the window, so scale `1/0.9 ≈ 1.11` reaches 100% of the window at the overshoot peak.
 
 ---
 
@@ -278,8 +283,9 @@ built-from-scratch layout** (not the stock HBC `HBPic` template) authored by
 | `P_Studio` / `Studio.tpl` | `data/images/logo_studio/<publisher>.png` (baked; see `ResolveStudioPng`) | **`P_StudioText` text** = publisher name | publisher logo; spaces→`_`, case-insensitive, first-word retry |
 | `P_StudioText` (`txt1`) | publisher name via `SetBannerText` (`WrapBannerTitle`) | hidden | twin of `P_Studio`, shown only when no logo matched |
 | `P_EmuLogo` / `EmuLogo.tpl` | emulator `icon.png` from the app dir | hidden | which emulator launches it |
-| `P_Players` / `Players.tpl` (+ `P_RateBg`) | `wiimote{1-4}.png` if player count known | panes hidden | from the sidecar metadata |
-| `P_Rating` / `Rating.tpl` (+ `P_RateLabel`, `P_RateLabelBg`) | `pegi_*.png` + board label if rated | panes hidden | PEGI→USK→ESRB priority (see `GetRomBannerMeta`) |
+| `P_Players` / `Players.tpl` (+ `P_PlayersBG`) | `wiimote{1-4}.png` if player count known | panes hidden | from the sidecar metadata |
+| `P_Rating` / `Rating.tpl` (+ `P_RateLabel`, `P_RateLabelBg`) | `pegi_*.png` + board label if rated | panes hidden | PEGI→USK→ESRB priority (see `GetRomBannerMeta`); rating group left-aligned at X=438 |
+| `P_SystemIcon` / `SystemIcon.tpl` (+ `P_SystemIconBG`) | `data/images/icon_system/<system name>.png` (baked, aspect-fit) | both panes hidden | per-system badge @ `(518,262)` 64×64, on a 40%-black backing |
 
 Effect variants (`rom_banner_tv.bnr` / `_dmg.bnr`, chosen by `roms.conf` `effect`)
 add animated overlay panes (`P_Effect`/`P_Gradient`/`P_Vignette` or
@@ -306,8 +312,8 @@ word-wraps the name to a ~14-glyph budget for the 180px pane (cf. the icon's
   it fills the pane with no distortion and the overflow on the long dimension is
   cropped. Used for the **screenshot and title** icon layers so wide (GBA) or tall
   art fills the tile cleanly instead of squashing. `CreateROMIcon` reads the live
-  aspect via `GetIconPaneAspect("P_Gamelogo")` / `"P_Console"` / `"P_Screenshot"` /
-  `"P_Title"`, so resizing those panes in `rom_icon_build.py` auto-updates the target.
+  aspect via `GetIconPaneAspect("P_Gamelogo")` / `"P_Screenshot"` / `"P_Title"`, so
+  resizing those panes in `rom_icon_build.py` auto-updates the target.
 - `SetBannerText(pane, str)`, `SetBannerPaneVisible(pane, bool)` — banner member.
 - `SetIconText(pane, str)`, `SetIconPaneVisible(pane, bool)` — icon member
   (added for the fallback text panes; mirror the banner versions on `layout_icon`).

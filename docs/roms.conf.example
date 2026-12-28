@@ -4,16 +4,15 @@
 # e.g.                 sd:/apps/usbloader_gx/roms.conf
 #
 # One [section] per emulated system. The section name is the system's short
-# id; it labels the system in logs and (uppercased) as the fallback console
-# name in the channel banner when no `icon` is set. It does NOT affect a ROM's
-# synthetic game id, which is derived from the ROM's content (CRC32).
+# id; it labels the system in logs and selects the baked system icon shown on
+# the ROM detail banner (data/images/icon_system/<name>.png, e.g. snes.png). It
+# does NOT affect a ROM's synthetic game id, which is derived from the ROM's
+# content (CRC32).
 #
 # Keys (case-insensitive, one "key = value" per line):
 #   dol            Full path to the emulator DOL that will be launched.
 #   roms           Root directory that is scanned for ROM files. May end with
 #                  or without a trailing slash; both are accepted.
-#   icon           Optional. Per-system console icon (a small, ~32x32 PNG) shown
-#                  in the final stage of the animated channel banner.
 #   art_path       Optional. Art root override, used only when the emulator's
 #                  settings.xml cannot be found/read next to its DOL. The
 #                  covers/ screenshots/ artwork/ logos/ titles/ subfolders are
@@ -36,7 +35,6 @@
 [snes]
 dol            = sd:/apps/snes9xgx/boot.dol
 roms           = usb:/roms/snes/
-icon           = sd:/apps/usbloader_gx/images/roms/snes_icon.png
 effect         = tv
 #art_path      = sd:/snes9xgx
 
@@ -58,13 +56,11 @@ effect         = dmg
 [gb]
 dol            = sd:/apps/vbagx/boot.dol
 roms           = usb:/roms/gb/
-icon           = sd:/apps/usbloader_gx/images/roms/gb_icon.png
 effect         = dmg
 
 [gbc]
 dol            = sd:/apps/vbagx/boot.dol
 roms           = usb:/roms/gbc/
-icon           = sd:/apps/usbloader_gx/images/roms/gbc_icon.png
 effect         = dmg
 
 [genesis]

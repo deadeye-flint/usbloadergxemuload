@@ -106,8 +106,6 @@ void CRomConfig::ParseLine(RomSystem &sys, char *line)
 		snprintf(sys.roms_path, sizeof(sys.roms_path), "%s", value);
 	else if (strcasecmp(name, "art_path") == 0)
 		snprintf(sys.art_path, sizeof(sys.art_path), "%s", value);
-	else if (strcasecmp(name, "icon") == 0)
-		snprintf(sys.icon, sizeof(sys.icon), "%s", value);
 	else if (strcasecmp(name, "effect") == 0)
 		snprintf(sys.effect, sizeof(sys.effect), "%s", value);
 }

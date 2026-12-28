@@ -206,11 +206,11 @@ def build_model(bnr_path, tex_pngs=None, member="icon"):
         layout = parse_brlyt(brlyt)
         anim = brlan.parse(brlan_raw)
         canvas = {"w": 128, "h": 96}
-        ASPECT_TEX = {"Gamelogo.tpl", "Console.tpl"}
+        ASPECT_TEX = {"Gamelogo.tpl"}
         COVER_TEX = {"Screenshot.tpl", "Title.tpl"}
         # Default sample strings for the fallback text panes (real text set at
         # runtime). A long game name is the default so clipping is visible.
-        SAMPLE = {"T_Gamelogo": "Metroid Fusion (D, F, E)", "T_Console": "SNES"}
+        SAMPLE = {"T_Gamelogo": "Metroid Fusion (D, F, E)"}
     for p in layout["panes"]:
         tex = p.get("tex")
         p["fit"] = "aspect" if tex in ASPECT_TEX else ("cover" if tex in COVER_TEX else "fill")

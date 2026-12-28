@@ -2,16 +2,18 @@
 """rom_icon_build.py - build the ROM channel-icon layout + animation.
 
 Operates in place on an unpacked rom_banner tree (bnrtool.py unpack). It rewrites
-the icon member so the 128x96 channel tile has five named layers and a timed
+the icon member so the 128x96 channel tile has four named layers and a timed
 looping animation, then self-validates by re-parsing exactly like the loader
 (Layout::Load / Material::Load / Animator.cpp).
 
-Five layers (pane / texture), z-order back -> front:
+Four layers (pane / texture), z-order back -> front:
     P_Background / Background.tpl   solid, filled black at runtime
     P_Title      / Title.tpl        title screen, fills window      (stage 1)
     P_Screenshot / Screenshot.tpl   fills window, no zoom/pan        (stage 2)
-    P_Console    / Console.tpl      32x32, bottom-right badge        (stage 1)
     P_Gamelogo   / Gamelogo.tpl     90% of window, centred, pop-in   (stage 3-4)
+
+The system/console badge was removed from the channel icon; the system icon now
+lives on the detail banner (see rom_banner_layout.py / CreateROMBanner).
 
 The C++ (OpeningBNR::CreateROMIcon) swaps each texture by name at runtime, so the
 placeholder TPLs here are just valid stand-ins. Geometry/animation live here.
@@ -34,24 +36,21 @@ import png2tpl
 
 FPS = 60
 # timeline (frames) -------------------------------------------------------
-# Stage 1: title (full window) + console badge (bottom-right). The console badge
-#          fades out 0.5s BEFORE the title crossfades to the screenshot.
+# Stage 1: title (full window), held 4s.
 # Stage 2: screenshot fills the whole window (no zoom/pan), held 7s.
 # Stage 3: 5s into the screenshot, the game logo pops in OVER the screenshot
 #          (fade + scale overshoot to 100% window, settling to the 90% target).
 # Stage 4: after the 7s, the screenshot fades to black; the logo holds over
 #          black, then pops back OUT (the reverse of its pop-in) as the
-#          title/console fade back in (loop).
+#          title fades back in (loop).
 S1_HOLD    = 4 * FPS         # title held full
 FADE       = FPS // 2        # every crossfade (0.5s)
-CON_LEAD   = FPS // 2        # console fades out this far before the title crossfade
 SHOT_HOLD  = 7 * FPS         # screenshot visible
 LOGO_DELAY = 5 * FPS         # after the screenshot appears, before the logo pops
 POP        = 1 * FPS         # logo pop-in (and pop-out) duration
 BLACK_HOLD = 2 * FPS         # logo held over black before popping out
 
 T_TITLE_OUT = S1_HOLD                      # 240  title begins crossfade to shot
-T_CON_OUT   = T_TITLE_OUT - CON_LEAD       # 180  console fully gone (1s earlier)
 T_SHOT_FULL = S1_HOLD + FADE               # 270  screenshot full (crossfade done)
 T_LOGO_IN   = T_SHOT_FULL + LOGO_DELAY     # 570  logo starts popping in
 T_LOGO_POP  = T_LOGO_IN + POP // 2         # 600  scale overshoot peak (100% window)
@@ -60,7 +59,7 @@ T_SHOT_END  = T_SHOT_FULL + SHOT_HOLD      # 690  screenshot begins fade to blac
 T_BLACK     = T_SHOT_END + FADE            # 720  fully black, logo remains
 T_HOLD_END  = T_BLACK + BLACK_HOLD         # 840  logo-over-black hold ends; pop-out starts
 T_LOGO_OUT_PK = T_HOLD_END + POP // 2      # 870  pop-out scale overshoot peak
-T_LOOP      = T_HOLD_END + POP             # 900  logo gone + title/console back; loop
+T_LOOP      = T_HOLD_END + POP             # 900  logo gone + title back; loop
 
 # Logo pop: base pane is 90% of the window; scale overshoots to 100% of the
 # window (1/0.9) then settles back to 1.0 (= the 90% target). Starts small for
@@ -69,11 +68,9 @@ LOGO_WIN_FRAC = 0.9
 POP_SCALE     = 1.0 / LOGO_WIN_FRAC        # 1.111  (90% pane -> 100% window)
 POP_START     = 0.6
 
-PANES = ["P_Background", "P_Title", "P_Screenshot", "P_Console", "P_Gamelogo"]
-TEXS  = ["Background.tpl", "Title.tpl", "Screenshot.tpl", "Console.tpl", "Gamelogo.tpl"]
+PANES = ["P_Background", "P_Title", "P_Screenshot", "P_Gamelogo"]
+TEXS  = ["Background.tpl", "Title.tpl", "Screenshot.tpl", "Gamelogo.tpl"]
 # geometry: (translate xyz, scale xy, size wh)   +y is UP, origin = centre
-# Console badge sits bottom-right with an 8px border: base x = 64-16-5 = 43,
-# y = -(48-16-5) = -27, then nudged 3px further left+up -> (40, -24).
 # Game logo is 90% of the 128x96 window, centred.
 LOGO_W = 128 * LOGO_WIN_FRAC                   # 115.2
 LOGO_H = 96 * LOGO_WIN_FRAC                    # 86.4
@@ -81,29 +78,25 @@ GEO = {
     "P_Background": ((0, 0, 0), (1.0, 1.0), (128, 96)),
     "P_Title":      ((0, 0, 0), (1.0, 1.0), (128, 96)),
     "P_Screenshot": ((0, 0, 0), (1.0, 1.0), (128, 96)),   # fills window; no zoom/pan
-    "P_Console":    ((40, -24, 0), (1.0, 1.0), (32, 32)),  # bottom-right, nudged left+up
     "P_Gamelogo":   ((0, 0, 0), (1.0, 1.0), (LOGO_W, LOGO_H)),  # centred; pop via brlan
 }
 
-# Fallback text panes (shown by the code when the logo / console image is absent;
-# the game name / console name is rendered with the Wii system font). Each shares
-# the alpha animation of its image twin, and sits at the same position but in a
-# wider box so the text fits.
-TEXT_PANES = ["T_Gamelogo", "T_Console"]       # twins of P_Gamelogo / P_Console
-TEXT_TWIN  = {"T_Gamelogo": "P_Gamelogo", "T_Console": "P_Console"}
-# make_txt gives both panes centre/centre origin + alignment (see note there), so
+# Fallback text pane (shown by the code when the logo image is absent; the game
+# name is rendered with the Wii system font). Shares the alpha animation of its
+# image twin, and sits at the same position but in a wider box so the text fits.
+TEXT_PANES = ["T_Gamelogo"]                    # twin of P_Gamelogo
+TEXT_TWIN  = {"T_Gamelogo": "P_Gamelogo"}
+# make_txt gives the pane centre/centre origin + alignment (see note there), so
 # the TRANSLATE is the centre point of the text. T_Gamelogo centres on the tile
-# (matching the centred logo it replaces); T_Console sits at the bottom, centred
-# (where the console badge would be). (Earlier the text appeared bottom-right
+# (matching the centred logo it replaces). (Earlier the text appeared bottom-right
 # because the cloned template was top-left origin + left aligned.)
 TEXT_GEO = {
     "T_Gamelogo": ((0, 0, 0),   (1.0, 1.0), (118, 40)),   # tile centre
-    "T_Console":  ((0, -32, 0), (1.0, 1.0), (84, 22)),    # bottom, centred
 }
 # Game names run long (e.g. "Metroid Fusion (D, F, E)") and the Textbox has no
 # auto-wrap, so only a few glyphs fit across the 128px tile. A smaller font fits
 # more of the name; 14px is a readable compromise on the tile.
-TEXT_FONTSIZE = {"T_Gamelogo": 14.0, "T_Console": 18.0}
+TEXT_FONTSIZE = {"T_Gamelogo": 14.0}
 FONTS = ["wbf1.brfna"]                          # Wii system font (bound by Layout::Load)
 
 # --- TV effect variant --------------------------------------------------------
@@ -200,10 +193,10 @@ def variant_pics(variant):
     """Pane z-order (pic1 section order) for a variant."""
     if variant == "tv":
         return ["P_Background", "P_Title", "P_Screenshot",
-                EFFECT_PANE, GRADIENT_PANE, VIGNETTE_PANE, "P_Console", "P_Gamelogo"]
+                EFFECT_PANE, GRADIENT_PANE, VIGNETTE_PANE, "P_Gamelogo"]
     if variant == "dmg":
         return ["P_Background", "P_Title", "P_Screenshot",
-                GRID_PANE, SHIMMER_PANE, "P_Console", "P_Gamelogo"]
+                GRID_PANE, SHIMMER_PANE, "P_Gamelogo"]
     return list(PANES)
 
 
@@ -393,11 +386,6 @@ def build_anim(variant="base"):
     title_fade = [(0, 255), (T_TITLE_OUT, 255), (T_SHOT_FULL, 0),
                   (T_LOGO_OUT_PK, 0), (T_LOOP, 255)]
 
-    # Console badge: like the title, but fades out 1s BEFORE the title crossfade;
-    # fades back in with the title at the loop.
-    console_fade = [(0, 255), (T_CON_OUT - FADE, 255), (T_CON_OUT, 0),
-                    (T_LOGO_OUT_PK, 0), (T_LOOP, 255)]
-
     # Screenshot: crossfade in, hold 7s, fade to black. No zoom/pan.
     shot = brlan.Animator("P_Screenshot", [brlan.Tag(brlan.RLVC, [alpha_channel(
         [(0, 0), (T_TITLE_OUT, 0), (T_SHOT_FULL, 255),
@@ -419,19 +407,14 @@ def build_anim(variant="base"):
         ]),
     ])
 
-    # Fallback text twins (no scale overshoot -- scaling system-font text reads
-    # poorly). Both fade in together on the logo window: T_Gamelogo for the game
-    # name, T_Console for the console name below it. (The console *image* badge
-    # P_Console still uses console_fade / stage 1; only the text label rides the
-    # logo timing, as requested.)
-    console_text = brlan.Animator("T_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)])])
+    # Fallback text twin (no scale overshoot -- scaling system-font text reads
+    # poorly). T_Gamelogo fades in on the logo window for the game name.
     logo_text = brlan.Animator("T_Gamelogo", [brlan.Tag(brlan.RLVC, [alpha_channel(logo_alpha)])])
 
     anims = [
         brlan.Animator("P_Title", [brlan.Tag(brlan.RLVC, [alpha_channel(title_fade)])]),
-        brlan.Animator("P_Console", [brlan.Tag(brlan.RLVC, [alpha_channel(console_fade)])]),
         shot, logo,
-        console_text, logo_text,
+        logo_text,
     ]
 
     palette_names = None
@@ -498,47 +481,49 @@ def build_brlyt(src_raw, txt_tpl, text_mat, variant="base"):
     first = struct.unpack_from(">I", mat1, 12)[0]
     mat_tpl = mat1[first:first + 96]
 
-    # 5 image materials (one per texture) + 1 text material (texmap=0), index 5.
-    text_mat_index = 5
-    materials = [make_material(mat_tpl, PANES[i], i) for i in range(5)]
+    # one image material per base texture + 1 text material (texmap=0), at index
+    # n_img. (Effect variants append more materials after it; see below.)
+    n_img = len(PANES)
+    text_mat_index = n_img
+    materials = [make_material(mat_tpl, PANES[i], i) for i in range(n_img)]
     text_material = bytearray(text_mat)
     text_material[0:20] = b"T_text".ljust(20, b"\x00")
     materials.append(bytes(text_material))
 
     texs = list(TEXS)
     # (pane, material_index) in z-order; base = pane i -> material i.
-    pic_specs = [(PANES[i], i) for i in range(5)]
+    pic_specs = [(PANES[i], i) for i in range(n_img)]
     if variant == "tv":
-        # Append noise textures (indices 5..8) + a vignette texture (index 9), then
-        # an effect material (texmap -> Noise0; RLTP swaps it among all four) and a
-        # vignette material (texmap -> Vignette). Appending keeps every base
-        # texture/material index unchanged.
-        noise0_tex = len(TEXS)                            # 5
-        texs += NOISE_TEXS                                # 5..8
-        vignette_tex = len(texs); texs += [VIGNETTE_TEX]  # 9
-        gradient_tex = len(texs); texs += [GRADIENT_TEX]  # 10
-        eff_mat_index = len(materials)                    # 6 (after 5 image + 1 text)
+        # Append noise textures + a vignette + a gradient texture, then an effect
+        # material (texmap -> Noise0; RLTP swaps it among all four), a vignette
+        # material and a gradient material. Appending after the base/text entries
+        # keeps every base texture/material index unchanged.
+        noise0_tex = len(TEXS)
+        texs += NOISE_TEXS
+        vignette_tex = len(texs); texs += [VIGNETTE_TEX]
+        gradient_tex = len(texs); texs += [GRADIENT_TEX]
+        eff_mat_index = len(materials)                    # after the image + text materials
         materials.append(make_material(mat_tpl, EFFECT_PANE, noise0_tex))
-        vig_mat_index = len(materials)                    # 7
+        vig_mat_index = len(materials)
         materials.append(make_material(mat_tpl, VIGNETTE_PANE, vignette_tex))
-        grad_mat_index = len(materials)                   # 8
+        grad_mat_index = len(materials)
         materials.append(make_material(mat_tpl, GRADIENT_PANE, gradient_tex,
                                        png2tpl.GX_REPEAT, png2tpl.GX_REPEAT))  # scroll wraps
         # z-order: noise over screenshot, then gradient, then vignette; all under
-        # the logo/console.
+        # the logo.
         pic_specs.insert(3, (EFFECT_PANE, eff_mat_index))
         pic_specs.insert(4, (GRADIENT_PANE, grad_mat_index))
         pic_specs.insert(5, (VIGNETTE_PANE, vig_mat_index))
     if variant == "dmg":
-        # Baked grid texture (index 5) + shimmer texture (index 6) and their
-        # materials, inserted over the screenshot and under the logo/console (grid
-        # under shimmer). Base indices stay unchanged.
-        grid_tex = len(TEXS)                              # 5
+        # Baked grid texture + shimmer texture and their materials, inserted over
+        # the screenshot and under the logo (grid under shimmer). Appending keeps
+        # the base indices unchanged.
+        grid_tex = len(TEXS)
         texs += [GRID_TEX]
-        shimmer_tex = len(texs); texs += [SHIMMER_TEX]    # 6
-        grid_mat_index = len(materials)                   # 6 (after 5 image + 1 text)
+        shimmer_tex = len(texs); texs += [SHIMMER_TEX]
+        grid_mat_index = len(materials)                   # after the image + text materials
         materials.append(make_material(mat_tpl, GRID_PANE, grid_tex))
-        shimmer_mat_index = len(materials)                # 7
+        shimmer_mat_index = len(materials)
         materials.append(make_material(mat_tpl, SHIMMER_PANE, shimmer_tex,
                                        png2tpl.GX_REPEAT, png2tpl.GX_REPEAT))  # scroll wraps
         pic_specs.insert(3, (GRID_PANE, grid_mat_index))
@@ -570,7 +555,7 @@ def validate(brlyt, brlan_raw, variant="base"):
     hdr, secs = sections(brlyt)
     exp_texs = variant_texs(variant)
     exp_pics = variant_pics(variant)
-    n_img = 5                                   # base image materials (tex_index i)
+    n_img = len(PANES)                          # base image materials (tex_index i)
     # textures
     txl1 = find(secs, b"txl1")
     tnum, toff = struct.unpack_from(">HH", txl1, 8)
@@ -581,31 +566,31 @@ def validate(brlyt, brlan_raw, variant="base"):
         s = txl1[name_base + o:txl1.index(b"\x00", name_base + o)].decode("ascii")
         texs.append(s)
     assert texs == exp_texs, ("texture list", texs)
-    # materials: 5 image materials (tex_index i) + 1 text material (texmap=0) [+ 1
-    # effect material (texmap=1 -> first noise texture) for tv].
+    # materials: n_img image materials (tex_index i) + 1 text material (texmap=0)
+    # at index n_img [+ effect/vignette/gradient (tv) or grid/shimmer (dmg)].
     mat1 = find(secs, b"mat1")
     mnum, moff = struct.unpack_from(">HH", mat1, 8)
-    exp_mnum = {"tv": 9, "dmg": 8}.get(variant, 6)
+    exp_mnum = n_img + 1 + {"tv": 3, "dmg": 2}.get(variant, 0)
     assert mnum == exp_mnum, ("material count", mnum)
     for i in range(n_img):
         mo = struct.unpack_from(">I", mat1, 12 + moff + i * 4)[0]
         assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1  # texture_map == 1
         ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]               # TextureMap.tex_index
         assert ti == i, ("material %d -> tex %d" % (i, ti))
-    mo = struct.unpack_from(">I", mat1, 12 + moff + 5 * 4)[0]
+    mo = struct.unpack_from(">I", mat1, 12 + moff + n_img * 4)[0]
     assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 0, "text material texmap!=0"
     if variant == "tv":
         n_noise = len(NOISE_TEXS)
-        for mi, exp_ti, label in ((6, len(TEXS), "effect"),                  # -> Noise0
-                                  (7, len(TEXS) + n_noise, "vignette"),      # -> Vignette
-                                  (8, len(TEXS) + n_noise + 1, "gradient")): # -> Gradient
+        for mi, exp_ti, label in ((n_img + 1, len(TEXS), "effect"),                  # -> Noise0
+                                  (n_img + 2, len(TEXS) + n_noise, "vignette"),      # -> Vignette
+                                  (n_img + 3, len(TEXS) + n_noise + 1, "gradient")): # -> Gradient
             mo = struct.unpack_from(">I", mat1, 12 + moff + mi * 4)[0]
             assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1, "%s material texmap!=1" % label
             ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]
             assert ti == exp_ti, ("%s material -> tex %d" % (label, ti))
     if variant == "dmg":
-        for mi, exp_ti, label in ((6, len(TEXS), "grid"),             # -> Grid
-                                  (7, len(TEXS) + 1, "shimmer")):      # -> Shimmer
+        for mi, exp_ti, label in ((n_img + 1, len(TEXS), "grid"),         # -> Grid
+                                  (n_img + 2, len(TEXS) + 1, "shimmer")):  # -> Shimmer
             mo = struct.unpack_from(">I", mat1, 12 + moff + mi * 4)[0]
             assert (struct.unpack_from(">I", mat1, mo + 60)[0] & 0xF) == 1, "%s material texmap!=1" % label
             ti = struct.unpack_from(">H", mat1, mo + 0x40)[0]
@@ -625,7 +610,7 @@ def validate(brlyt, brlan_raw, variant="base"):
         if m == b"pic1":
             assert struct.unpack_from(">H", d, 0x5C)[0] < mnum
         if m == b"txt1":
-            assert struct.unpack_from(">H", d, 0x4C + 4)[0] == 5         # text material
+            assert struct.unpack_from(">H", d, 0x4C + 4)[0] == n_img     # text material
             assert struct.unpack_from(">H", d, 0x4C + 6)[0] < fnum       # font index
     # animation refers only to existing panes/materials
     a = brlan.parse(brlan_raw)

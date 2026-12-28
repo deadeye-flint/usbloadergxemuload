@@ -52,6 +52,7 @@ SOURCES		:=	source \
 				source/cache
 DATA		:=	data/images \
 				data/images/logo_studio \
+				data/images/icon_system \
 				data/fonts \
 				data/sounds \
 				data/binary
