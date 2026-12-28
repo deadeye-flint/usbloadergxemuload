@@ -250,7 +250,7 @@ class Brlyt:
     def clone_pane(self, src_name, new_name, translate=None, size=None,
                    material=None, scale=None, visible=True, alpha=None,
                    vertex_white=False, font_size=None, text_height=None,
-                   tex_scale=None, widescreen=False):
+                   tex_scale=None, widescreen=False, origin=None):
         """Return a Section cloned from an existing pane with overrides. Keeps
         the source's texcoords (pic1) / text buffer (txt1) so the clone is valid
         without rebuilding those. vertex_white forces opaque-white vertex colours
@@ -268,6 +268,8 @@ class Brlyt:
             struct.pack_into(">ff", d, 8 + 0x3C, float(size[0]), float(size[1]))
         d[8] = (d[8] | 1) if visible else (d[8] & ~1)
         d[8] = (d[8] | 0x04) if widescreen else (d[8] & ~0x04)  # FLAG_WIDESCREEN
+        if origin is not None:
+            d[9] = origin                                       # 3x3 grid: AlignHor=o%3
         if alpha is not None:
             d[10] = alpha
         if src.magic == b"pic1":
@@ -422,9 +424,9 @@ def _clean_banner_brlyt(b, variant="base"):
     # screenshot is authored 16:9 (SHOT_W x 456) so the flag fills the screen in 16:9
     # while the BannerWindow scissor centre-crops it to 4:3 in 4:3 mode (Nintendo
     # channel behaviour). Effects stay unflagged (fine to stretch).
-    img = lambda name, src_tex, T, size: b.clone_pane(
+    img = lambda name, src_tex, T, size, origin=None: b.clone_pane(
         "HBPic", name, translate=T, size=size, scale=(1.0, 1.0),
-        material=mat[src_tex], vertex_white=True, widescreen=True)
+        material=mat[src_tex], vertex_white=True, widescreen=True, origin=origin)
     screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (SHOT_W, 456))
     # Content that sits UNDER the TV effect (so it reads as part of the "screen").
     # P_Studio (publisher logo) is behind P_EmuLogo; left-aligned with the cover
@@ -449,20 +451,23 @@ def _clean_banner_brlyt(b, variant="base"):
                      font_size=16.0, text_height=50.0, widescreen=True),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]
-    # Rating/players/system-icon stay ON TOP of the effect so they stay crisp.
-    # The rating group (icon + label + its backing) is left-aligned at X=437; the
-    # system icon badge sits top-left at (518, 259), 64x64, on a 40%-black backing.
-    # Centre-origin conversion: tx = X + W/2 - 304, ty = 228 - (Y + H/2).
+    # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. The
+    # whole cluster is RIGHT-aligned: origin 5 (= right/centre, AlignHor=2) makes each
+    # pane's RIGHT edge the anchor, so the 16:9 squeeze shrinks it leftward from a
+    # fixed right edge (consistent right margin in both modes). translate.x is now that
+    # right edge = the old centre tx + W/2, which leaves the 4:3 position unchanged.
+    # ty = 228 - (Y + H/2) as before (vertical centre, unaffected by the right origin).
+    RO = 5
     ui = [
-        b.build_solid_rect("P_PlayersBG",  (197, -63, 0),  (18, 62),  (0, 0, 0, 255), widescreen=True),
-        img("P_Players",    "Players.tpl",    (197, -63, 0),   (16, 60)),
-        img("P_Rating",     "Rating.tpl",     (157, -63, 0),   (48, 60)),
-        b.build_solid_rect("P_RateLabelBg", (156, -87.5, 0), (46, 13), (0, 0, 0, 255), widescreen=True),
-        b.clone_pane("T_name", "P_RateLabel", translate=(156, -87.5, 0),
+        b.build_solid_rect("P_PlayersBG",  (206, -63, 0),  (18, 62),  (0, 0, 0, 255), widescreen=True, origin=RO),
+        img("P_Players",    "Players.tpl",    (205, -63, 0),   (16, 60), origin=RO),
+        img("P_Rating",     "Rating.tpl",     (181, -63, 0),   (48, 60), origin=RO),
+        b.build_solid_rect("P_RateLabelBg", (179, -87.5, 0), (46, 13), (0, 0, 0, 255), widescreen=True, origin=RO),
+        b.clone_pane("T_name", "P_RateLabel", translate=(179, -87.5, 0),
                      size=(46, 13), scale=(1.0, 1.0),
-                     font_size=11.0, text_height=13.0, widescreen=True),
-        b.build_solid_rect("P_SystemIconBG", (246, -63, 0), (64, 64), (0, 0, 0, 102), widescreen=True),
-        img("P_SystemIcon", "SystemIcon.tpl", (246, -63, 0), (64, 64)),
+                     font_size=11.0, text_height=13.0, widescreen=True, origin=RO),
+        b.build_solid_rect("P_SystemIconBG", (278, -63, 0), (64, 64), (0, 0, 0, 102), widescreen=True, origin=RO),
+        img("P_SystemIcon", "SystemIcon.tpl", (278, -63, 0), (64, 64), origin=RO),
     ]
     # 3) effect layers (above cover/emu, below the rating UI) for an effect variant.
     #    Material names match the RLTP/RLTS animator names (see _effect_anims).
