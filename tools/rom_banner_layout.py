@@ -454,20 +454,26 @@ def _clean_banner_brlyt(b, variant="base"):
     # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. The
     # whole cluster is RIGHT-aligned: origin 5 (= right/centre, AlignHor=2) makes each
     # pane's RIGHT edge the anchor, so the 16:9 squeeze shrinks it leftward from a
-    # fixed right edge (consistent right margin in both modes). translate.x is now that
-    # right edge = the old centre tx + W/2, which leaves the 4:3 position unchanged.
-    # ty = 228 - (Y + H/2) as before (vertical centre, unaffected by the right origin).
+    # fixed right edge (consistent right margin in both modes). translate.x is that
+    # right edge = the old centre tx + W/2, which leaves the horizontal position fixed.
+    #
+    # Vertically the cluster is bottom-aligned with the favorite-star row (the stock
+    # BannerWindow UI): in the default SINGLE_LINEA layout the stars sit at screen-y 95,
+    # so the 32px star image's bottom maps to canvas_y ~= -110 (the banner projection is
+    # near 1:1; a few px vary by video mode). The icon bottoms were at ~-93 (= the star
+    # CENTRE), so the whole cluster is dropped by 17 (centre row -63 -> -80, label
+    # -87.5 -> -104.5) to put the badge bottoms on the star bottom. ty = 228 - (Y + H/2).
     RO = 5
     ui = [
-        b.build_solid_rect("P_PlayersBG",  (206, -63, 0),  (18, 62),  (0, 0, 0, 255), widescreen=True, origin=RO),
-        img("P_Players",    "Players.tpl",    (205, -63, 0),   (16, 60), origin=RO),
-        img("P_Rating",     "Rating.tpl",     (181, -63, 0),   (48, 60), origin=RO),
-        b.build_solid_rect("P_RateLabelBg", (179, -87.5, 0), (46, 13), (0, 0, 0, 255), widescreen=True, origin=RO),
-        b.clone_pane("T_name", "P_RateLabel", translate=(179, -87.5, 0),
+        b.build_solid_rect("P_PlayersBG",  (206, -80, 0),  (18, 62),  (0, 0, 0, 255), widescreen=True, origin=RO),
+        img("P_Players",    "Players.tpl",    (205, -80, 0),   (16, 60), origin=RO),
+        img("P_Rating",     "Rating.tpl",     (181, -80, 0),   (48, 60), origin=RO),
+        b.build_solid_rect("P_RateLabelBg", (179, -104.5, 0), (46, 13), (0, 0, 0, 255), widescreen=True, origin=RO),
+        b.clone_pane("T_name", "P_RateLabel", translate=(179, -104.5, 0),
                      size=(46, 13), scale=(1.0, 1.0),
                      font_size=11.0, text_height=13.0, widescreen=True, origin=RO),
-        b.build_solid_rect("P_SystemIconBG", (278, -63, 0), (64, 64), (0, 0, 0, 102), widescreen=True, origin=RO),
-        img("P_SystemIcon", "SystemIcon.tpl", (278, -63, 0), (64, 64), origin=RO),
+        b.build_solid_rect("P_SystemIconBG", (278, -80, 0), (64, 64), (0, 0, 0, 102), widescreen=True, origin=RO),
+        img("P_SystemIcon", "SystemIcon.tpl", (278, -80, 0), (64, 64), origin=RO),
     ]
     # 3) effect layers (above cover/emu, below the rating UI) for an effect variant.
     #    Material names match the RLTP/RLTS animator names (see _effect_anims).
