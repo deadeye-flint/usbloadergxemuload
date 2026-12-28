@@ -275,7 +275,8 @@ built-from-scratch layout** (not the stock HBC `HBPic` template) authored by
 | `P_Screenshot` / `Screenshot.tpl` | `screenshots/<title>.png` (`LoadRomArtPng`) | `channel_rom_default_screen.png` | full 608×456 canvas, native cover-crop; pans up in the intro |
 | `P_Cover` / `Cover.tpl` | `covers/<title>.png` → `titles/<title>.png` → `logos/<title>.png` (aspect-fit, first that exists) | **`P_CoverText` text** = game name | slides in from the left |
 | `P_CoverText` (`txt1`) | game name via `SetBannerText` (wrapped by `WrapBannerTitle`) | — | hidden unless the whole cover chain is empty; twin of `P_Cover`, only one shown |
-| `P_Studio` / `Studio.tpl` | `data/images/logo_studio/<publisher>.png` (baked, matched case-insensitively) | hidden | publisher logo |
+| `P_Studio` / `Studio.tpl` | `data/images/logo_studio/<publisher>.png` (baked; see `ResolveStudioPng`) | **`P_StudioText` text** = publisher name | publisher logo; spaces→`_`, case-insensitive, first-word retry |
+| `P_StudioText` (`txt1`) | publisher name via `SetBannerText` (`WrapBannerTitle`) | hidden | twin of `P_Studio`, shown only when no logo matched |
 | `P_EmuLogo` / `EmuLogo.tpl` | emulator `icon.png` from the app dir | hidden | which emulator launches it |
 | `P_Players` / `Players.tpl` (+ `P_RateBg`) | `wiimote{1-4}.png` if player count known | panes hidden | from the sidecar metadata |
 | `P_Rating` / `Rating.tpl` (+ `P_RateLabel`, `P_RateLabelBg`) | `pegi_*.png` + board label if rated | panes hidden | PEGI→USK→ESRB priority (see `GetRomBannerMeta`) |

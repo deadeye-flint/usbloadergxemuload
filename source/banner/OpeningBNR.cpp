@@ -796,8 +796,44 @@ struct RomBannerMeta
 	int players;             // 0 = unknown/absent (hide the players layers)
 	const char *ratingPng;   // "pegi_16.png" etc., or NULL = no rating
 	const char *ratingLabel; // "PEGI" / "USK" / "ESRB", or NULL
-	char studioPng[80];      // "<publisher>.png" (matched case-insensitively), or ""
+	char studioPng[80];      // matched studio-logo filename, or "" if none matched
+	char publisher[80];      // raw <publisher> text (the fallback label), or ""
 };
+
+// Resolve a publisher name to a baked studio logo (data/images/logo_studio/<name>.png,
+// embedded via Resources). Matching is case-insensitive (Resources::GetFileSize uses
+// strcasecmp) and spaces in the name map to '_' in filenames. If the full name has no
+// logo, retry with just the first word, so a sub-labelled publisher still resolves
+// ("Konami Industry" -> konami.png) while a name whose full form IS baked keeps its own
+// logo ("Square Enix" -> square_enix.png, not square.png). Fills `out` and returns true
+// on a match; otherwise clears `out` and returns false.
+static bool ResolveStudioPng(const char *publisher, char *out, size_t outSize)
+{
+	out[0] = '\0';
+	if (!publisher || !publisher[0])
+		return false;
+
+	char name[80];
+	snprintf(name, sizeof(name), "%s", publisher);
+	for (char *p = name; *p; ++p)
+		if (*p == ' ') *p = '_';
+
+	snprintf(out, outSize, "%s.png", name);
+	if (Resources::GetFileSize(out) > 0)
+		return true;
+
+	char *us = strchr(name, '_');  // first word only
+	if (us)
+	{
+		*us = '\0';
+		snprintf(out, outSize, "%s.png", name);
+		if (Resources::GetFileSize(out) > 0)
+			return true;
+	}
+
+	out[0] = '\0';
+	return false;
+}
 
 static const char *PegiPngForPegi(const char *v)
 {
@@ -834,7 +870,7 @@ static const char *PegiPngForEsrb(const char *v)
 
 static RomBannerMeta GetRomBannerMeta(const discHdr *header)
 {
-	RomBannerMeta m = { 0, NULL, NULL, { 0 } };
+	RomBannerMeta m = { 0, NULL, NULL, { 0 }, { 0 } };
 
 	char sidecar[300];
 	if (!header || !RomSidecarPath(header->path, sidecar, sizeof(sidecar)))
@@ -850,10 +886,14 @@ static RomBannerMeta GetRomBannerMeta(const discHdr *header)
 
 	m.players = game.child("input").attribute("players").as_int(); // 0 if absent
 
-	// publisher -> "<publisher>.png" studio logo (Resources match is case-insensitive)
+	// publisher -> studio logo (see ResolveStudioPng); keep the raw name for the
+	// text fallback when no logo is baked.
 	const char *pub = game.child_value("publisher");
 	if (pub && pub[0])
-		snprintf(m.studioPng, sizeof(m.studioPng), "%s.png", pub);
+	{
+		snprintf(m.publisher, sizeof(m.publisher), "%s", pub);
+		ResolveStudioPng(pub, m.studioPng, sizeof(m.studioPng));
+	}
 
 	// collect every rating element, then apply the PEGI->USK->ESRB priority
 	const char *pegi = NULL, *usk = NULL, *esrb = NULL;
@@ -984,8 +1024,9 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 
 	RomBannerMeta meta = GetRomBannerMeta(header);
 
-	// Publisher/studio logo: data/images/logo_studio/<publisher>.png (baked into the
-	// app, matched case-insensitively). Hidden if no publisher or no matching logo.
+	// Publisher/studio logo: data/images/logo_studio/<name>.png (baked into the app;
+	// see ResolveStudioPng for the matching rules). Falls back to the publisher name
+	// as text in the twin P_StudioText pane; both hidden if there's no publisher.
 	bool studioOk = false;
 	if (meta.studioPng[0] && Resources::GetFileSize(meta.studioPng) > 0)
 	{
@@ -994,8 +1035,21 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 		studioOk = banner->SetBannerPngImageAspect("Studio.tpl",
 			Resources::GetFile(meta.studioPng), Resources::GetFileSize(meta.studioPng), stW, stH);
 	}
-	if (!studioOk)
+	if (studioOk)
+	{
+		banner->SetBannerPaneVisible("P_StudioText", false);
+	}
+	else
+	{
 		banner->SetBannerPaneVisible("P_Studio", false);
+		if (meta.publisher[0])
+		{
+			banner->SetBannerPaneVisible("P_StudioText", true);
+			banner->SetBannerText("P_StudioText", WrapBannerTitle(meta.publisher).c_str());
+		}
+		else
+			banner->SetBannerPaneVisible("P_StudioText", false);
+	}
 
 	// 4/5) Players icon (wiimote1-4.png) + its black backing, only if known.
 	if (meta.players >= 1)

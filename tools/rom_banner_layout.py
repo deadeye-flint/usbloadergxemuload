@@ -429,6 +429,12 @@ def _clean_banner_brlyt(b, variant="base"):
                      size=(180, 180), scale=(1.0, 1.0), visible=False,
                      font_size=22.0, text_height=180.0),
         img("P_Studio",     "Studio.tpl",     (-179, -58, 0),  (130, 50)),
+        # Twin text pane over the studio logo: the publisher name as text when no
+        # baked logo matches. Hidden by default; CreateROMBanner shows exactly one
+        # of P_Studio / P_StudioText (mirrors the P_Cover / P_CoverText pair).
+        b.clone_pane("T_name", "P_StudioText", translate=(-179, -58, 0),
+                     size=(130, 50), scale=(1.0, 1.0), visible=False,
+                     font_size=16.0, text_height=50.0),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]
     # Rating/players stay ON TOP of the effect so they remain crisp/legible.
@@ -550,7 +556,12 @@ def _banner_start_brlan(variant="base"):
     studio = brlan.Animator("P_Studio", [brlan.Tag(brlan.RLVC, [brlan.Channel(
         0x10, [(0, 0.0, 0.0), (LOGO_IN_END, 0.0, 0.0),
                (LOGO_IN_END + 60, 255.0, 0.0), (SHOT_PAN_END, 255.0, 0.0)])])])
-    anims = [screenshot, cover, studio] + _effect_anims(brlan, variant, SHOT_PAN_END)
+    # P_StudioText (publisher name fallback): same fade as the logo twin, so whichever
+    # of the two CreateROMBanner shows fades in once the cover has settled.
+    studio_text = brlan.Animator("P_StudioText", [brlan.Tag(brlan.RLVC, [brlan.Channel(
+        0x10, [(0, 0.0, 0.0), (LOGO_IN_END, 0.0, 0.0),
+               (LOGO_IN_END + 60, 255.0, 0.0), (SHOT_PAN_END, 255.0, 0.0)])])])
+    anims = [screenshot, cover, studio, studio_text] + _effect_anims(brlan, variant, SHOT_PAN_END)
     return brlan.build(SHOT_PAN_END, anims, loop=False, palette_names=_effect_palette(variant))
 
 
