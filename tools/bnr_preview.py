@@ -327,7 +327,7 @@ HTML = r"""<!DOCTYPE html>
     </div>
   </main>
   <aside>
-    <table><thead><tr><th></th><th>Layer</th><th>texture</th><th>&alpha;</th><th>scale</th></tr></thead>
+    <table><thead><tr><th></th><th>Layer</th><th>pos &middot; size</th><th>texture</th><th>&alpha;</th><th>scale</th></tr></thead>
     <tbody id="legend"></tbody></table>
   </aside>
 </div>
@@ -623,9 +623,13 @@ for (const p of MODEL.panes) {
       + ` title="sample text — ${p.font_size.toFixed(0)}px, origin ${p.origin}, align ${p.text_align}">`
       + ` <span class="dim">${p.font_size.toFixed(0)}px</span></td>`
     : `<td class="dim">${p.tex||'&mdash;'}</td>`;
+  // authored brlyt geometry: translate (centre-origin, +y up) + size, as `dump` shows
+  const geo = `<td class="dim" title="brlyt translate (centre-origin, +y up) &amp; size">`
+    + `T(${Math.round(p.tx)},${Math.round(p.ty)}) &middot; ${Math.round(p.w)}&times;${Math.round(p.h)}</td>`;
   tr.innerHTML = `<td><input type="checkbox" class="vis" checked title="show layer"></td>`
     + `<td><span class="sw" style="background:${COLORS[p.name]}"></span>${p.name}`
     + ` <span class="dim">${p.kind}</span></td>`
+    + geo
     + col3
     + `<td><div class="bar"><i></i></div></td>`
     + `<td class="scaleval dim">1.00</td>`;
