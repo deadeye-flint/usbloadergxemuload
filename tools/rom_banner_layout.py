@@ -429,10 +429,16 @@ def _clean_banner_brlyt(b, variant="base"):
         material=mat[src_tex], vertex_white=True, widescreen=True, origin=origin)
     screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (SHOT_W, 456))
     # Content that sits UNDER the TV effect (so it reads as part of the "screen").
-    # P_Studio (publisher logo) is behind P_EmuLogo; left-aligned with the cover
-    # (X=60) and TOP-aligned with the PEGI/rating logo top so it clears the rating
-    # icons. P_Rating top (centre-origin y) = -63 + 60/2 = -33, so P_Studio centre
-    # y = -33 - 50/2 = -58: top-left (60, 261), 130x50 -> centre T=(-179, -58).
+    # P_Studio (publisher logo, behind P_EmuLogo) mirrors the right cluster on the LEFT:
+    # LEFT-origin (origin 3 = left/centre, AlignHor=0) so its left edge is the anchor
+    # and the 16:9 squeeze shrinks it rightward from a fixed left edge. Its left edge is
+    # aligned with the LEFTMOST favorite star and its top with the PEGI logo top:
+    #  - leftmost star (SINGLE_LINEA) left border = screen-x 24; the banner projection
+    #    magnifies canvas[-304,+304]->screen[0,640] (x1.0526), so screen-x 24 = canvas_x
+    #    24/1.0526 - 304 ~= -281  -> translate.x (= left edge with left origin) = -281.
+    #  - PEGI top = P_Rating ty(-80) + 60/2 = -50 (same banner projection, so exact);
+    #    centre-origin y so translate.y = top - 50/2 = -75.
+    LO = 3
     content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
         # Twin text pane over the cover: the last cover fallback (cover -> title ->
@@ -442,13 +448,13 @@ def _clean_banner_brlyt(b, variant="base"):
         b.clone_pane("T_name", "P_CoverText", translate=(-154, 108, 0),
                      size=(180, 180), scale=(1.0, 1.0), visible=False,
                      font_size=22.0, text_height=180.0, widescreen=True),
-        img("P_Studio",     "Studio.tpl",     (-179, -58, 0),  (130, 50)),
+        img("P_Studio",     "Studio.tpl",     (-281, -75, 0),  (130, 50), origin=LO),
         # Twin text pane over the studio logo: the publisher name as text when no
         # baked logo matches. Hidden by default; CreateROMBanner shows exactly one
         # of P_Studio / P_StudioText (mirrors the P_Cover / P_CoverText pair).
-        b.clone_pane("T_name", "P_StudioText", translate=(-179, -58, 0),
+        b.clone_pane("T_name", "P_StudioText", translate=(-281, -75, 0),
                      size=(130, 50), scale=(1.0, 1.0), visible=False,
-                     font_size=16.0, text_height=50.0, widescreen=True),
+                     font_size=16.0, text_height=50.0, widescreen=True, origin=LO),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]
     # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. The
