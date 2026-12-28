@@ -439,12 +439,9 @@ def _clean_banner_brlyt(b, variant="base"):
     #  - leftmost star (SINGLE_LINEA) left border = screen-x 24; the banner projection
     #    magnifies canvas[-304,+304]->screen[0,640] (x1.0526), so screen-x 24 = canvas_x
     #    24/1.0526 - 304 ~= -281  -> translate.x (= left edge with left origin) = -281.
-    #  - PEGI top = P_Rating ty(-80) + 60/2 = -50 (same banner projection, so exact).
-    # The HEIGHT is sized to fill the gap between the PEGI top and the star-row TOP so
-    # the logo sits directly above the stars with no gap and no overlap: the star bottom
-    # is aligned with the PEGI bottom (-110) and the 32px star image is ~31 canvas units
-    # tall (after the ~1.02 vertical banner magnification), so the star top ~= -78. Height
-    # = -50 - (-78) = 28; centre-origin y so translate.y = top - 28/2 = -64.
+    #  - TOP = PEGI top = P_Rating ty(-63) + 60/2 = -33 (same banner projection, exact);
+    #    the 28-tall pane then sits just above the stars. translate.y = top - 28/2 = -47.
+    #    (The exact vertical is tuned on HW together with the rating row -- see ui[].)
     LO = 3
     content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
@@ -455,39 +452,34 @@ def _clean_banner_brlyt(b, variant="base"):
         b.clone_pane("T_name", "P_CoverText", translate=(-154, 108, 0),
                      size=(180, 180), scale=(1.0, 1.0), visible=False,
                      font_size=22.0, text_height=180.0, widescreen=True),
-        img("P_Studio",     "Studio.tpl",     (-281, -64, 0),  (130, 28), origin=LO),
+        img("P_Studio",     "Studio.tpl",     (-281, -47, 0),  (130, 28), origin=LO),
         # Twin text pane over the studio logo: the publisher name as text when no
         # baked logo matches. Hidden by default; CreateROMBanner shows exactly one
         # of P_Studio / P_StudioText (mirrors the P_Cover / P_CoverText pair).
-        b.clone_pane("T_name", "P_StudioText", translate=(-281, -64, 0),
+        b.clone_pane("T_name", "P_StudioText", translate=(-281, -47, 0),
                      size=(130, 28), scale=(1.0, 1.0), visible=False,
                      font_size=16.0, text_height=28.0, widescreen=True, origin=LO),
         # 70% opaque so the emulator logo reads as a subtle watermark over the effect.
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625), alpha=179),
     ]
-    # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. The
-    # whole cluster is RIGHT-aligned: origin 5 (= right/centre, AlignHor=2) makes each
-    # pane's RIGHT edge the anchor, so the 16:9 squeeze shrinks it leftward from a
-    # fixed right edge (consistent right margin in both modes). translate.x is that
-    # right edge = the old centre tx + W/2, which leaves the horizontal position fixed.
-    #
-    # Vertically the cluster is bottom-aligned with the favorite-star row (the stock
-    # BannerWindow UI): in the default SINGLE_LINEA layout the stars sit at screen-y 95,
-    # so the 32px star image's bottom maps to canvas_y ~= -110 (the banner projection is
-    # near 1:1; a few px vary by video mode). The icon bottoms were at ~-93 (= the star
-    # CENTRE), so the whole cluster is dropped by 17 (centre row -63 -> -80, label
-    # -87.5 -> -104.5) to put the badge bottoms on the star bottom. ty = 228 - (Y + H/2).
-    RO = 5
+    # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. They use
+    # CENTRE origin (the default): under the 16:9 FLAG_WIDESCREEN squeeze each pane scales
+    # about its own CENTRE, so the centres stay put and the centre-to-centre spacing is
+    # identical in 4:3 and 16:9. (Right origin -- tried earlier -- made the squeeze move
+    # each centre inward by 0.18*width, so the gaps drifted apart in 16:9 by a per-width
+    # amount.) translate = centre point; tx = X + W/2 - 304, ty = 228 - (Y + H/2).
+    # Vertically the row sits at ty -63 (a bottom-align nudge to -80 overshot -- the stars
+    # are in the GUI projection, not the banner's, so the exact offset is tuned on HW).
     ui = [
-        b.build_solid_rect("P_PlayersBG",  (206, -80, 0),  (18, 62),  (0, 0, 0, 255), widescreen=True, origin=RO),
-        img("P_Players",    "Players.tpl",    (205, -80, 0),   (16, 60), origin=RO),
-        img("P_Rating",     "Rating.tpl",     (181, -80, 0),   (48, 60), origin=RO),
-        b.build_solid_rect("P_RateLabelBg", (179, -104.5, 0), (46, 13), (0, 0, 0, 255), widescreen=True, origin=RO),
-        b.clone_pane("T_name", "P_RateLabel", translate=(179, -104.5, 0),
+        b.build_solid_rect("P_PlayersBG",  (197, -63, 0),  (18, 62),  (0, 0, 0, 255), widescreen=True),
+        img("P_Players",    "Players.tpl",    (197, -63, 0),   (16, 60)),
+        img("P_Rating",     "Rating.tpl",     (157, -63, 0),   (48, 60)),
+        b.build_solid_rect("P_RateLabelBg", (156, -87.5, 0), (46, 13), (0, 0, 0, 255), widescreen=True),
+        b.clone_pane("T_name", "P_RateLabel", translate=(156, -87.5, 0),
                      size=(46, 13), scale=(1.0, 1.0),
-                     font_size=11.0, text_height=13.0, widescreen=True, origin=RO),
-        b.build_solid_rect("P_SystemIconBG", (278, -80, 0), (64, 64), (0, 0, 0, 102), widescreen=True, origin=RO),
-        img("P_SystemIcon", "SystemIcon.tpl", (278, -80, 0), (64, 64), origin=RO),
+                     font_size=11.0, text_height=13.0, widescreen=True),
+        b.build_solid_rect("P_SystemIconBG", (246, -63, 0), (64, 64), (0, 0, 0, 102), widescreen=True),
+        img("P_SystemIcon", "SystemIcon.tpl", (246, -63, 0), (64, 64)),
     ]
     # 3) effect layers (above cover/emu, below the rating UI) for an effect variant.
     #    Material names match the RLTP/RLTS animator names (see _effect_anims).
