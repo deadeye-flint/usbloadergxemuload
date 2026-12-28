@@ -137,6 +137,7 @@ GRADIENT_PANE   = "P_Gradient"
 GRADIENT_GEO    = ((0, 0, 0), (1.0, 1.0), (128, 96))
 GRADIENT_ALPHA  = 60       # overlay strength (0..255), tunable
 GRADIENT_SCROLL = 1.0      # full texture-heights scrolled over the loop (seamless)
+GRADIENT_RATE   = GRADIENT_SCROLL / T_LOOP  # texture-heights/frame; the scroll's constant speed
 
 # The TV effect art is generic (identical for every ROM), so it is BAKED into the
 # .bnr as real TPLs rather than filled at runtime like the per-ROM layers. Each
@@ -449,13 +450,16 @@ def build_anim(variant="base"):
                      [brlan.Tag(brlan.RLVC, [alpha_channel(
                       [(0, VIGNETTE_ALPHA), (T_LOOP, VIGNETTE_ALPHA)])])]))
         # Gradient: constant alpha + a slow texture-SRT scroll (ty), like the stock
-        # TVSheet. One full texture-height over the loop wraps seamlessly.
+        # TVSheet. One full texture-height over the loop wraps seamlessly. Equal
+        # endpoint slopes (= GRADIENT_RATE, not H()'s zero) collapse the Hermite to a
+        # straight line, so the drift is constant speed with no ease in/out.
         anims.append(brlan.Animator(GRADIENT_PANE,
                      [brlan.Tag(brlan.RLVC, [alpha_channel(
                       [(0, GRADIENT_ALPHA), (T_LOOP, GRADIENT_ALPHA)])])]))
         anims.append(brlan.Animator(GRADIENT_PANE,
                      [brlan.Tag(brlan.RLTS, [brlan.Channel(0x01,
-                      H((0, 0.0), (T_LOOP, GRADIENT_SCROLL)), index=0)])],
+                      [(0, 0.0, GRADIENT_RATE), (T_LOOP, GRADIENT_SCROLL, GRADIENT_RATE)],
+                      index=0)])],
                      is_material=True))
         palette_names = NOISE_TEXS
 
