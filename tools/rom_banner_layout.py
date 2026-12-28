@@ -372,12 +372,12 @@ TV_EFFECT_TEX = {
     "Gradient.tpl": ("tv_gradient.png", 6, 1, 1),
     "Vignette.tpl": ("tv_vignette.png", 6, 0, 0),
 }
-# dmg: a tiny 8x8 grid cell tiled to fill via REPEAT (keeps cells at native 8px
+# dmg: a tiny 4x4 grid cell tiled to fill via REPEAT (keeps cells at native 4px
 # instead of upscaling a full-tile grid), plus the icon's shimmer band. Both are
-# pow2 (8x8 / 128x128): GX_REPEAT wraps on a pow2 bitmask, so a non-pow2 cell/scroll
+# pow2 (4x4 / 128x128): GX_REPEAT wraps on a pow2 bitmask, so a non-pow2 cell/scroll
 # tiles compressed-and-duplicated on hardware (see docs/ROM_ARTWORK.md pow2 note).
 DMG_EFFECT_TEX = {
-    "Grid.tpl":    ("biggridpatttern.png", 6, 1, 1),   # RGBA8, REPEAT (tiled 8px cells, pow2)
+    "Grid.tpl":    ("biggridpatttern.png", 6, 1, 1),   # RGBA8, REPEAT (tiled 4px cells, pow2)
     "Shimmer.tpl": ("shimmer.png",         6, 1, 1),   # RGBA8, REPEAT (128x128 pow2 scroll)
 }
 EFFECT_TEX = {"tv": TV_EFFECT_TEX, "dmg": DMG_EFFECT_TEX}
@@ -387,14 +387,14 @@ EFFECT_ALPHA = 22         # noise overlay strength (0..255)
 GRADIENT_ALPHA = 60
 VIGNETTE_ALPHA = 255      # the PNG carries its own per-pixel alpha
 GRID_ALPHA = 41           # dot-matrix grid overlay (~16%)
-GRID_CELL = 8             # biggridpatttern is 8x8 (pow2) -> tile at native 8px cells
+GRID_CELL = 4             # biggridpatttern is 4x4 (pow2) -> tile at native 4px cells
 GRID_W = 832              # grid pane width: wider than the 608 canvas so that after
                           # the widescreen flag squeezes X (~0.82) it still covers the
                           # full 16:9 screen; UV scales with it to keep square cells
 SHOT_W = 811              # screenshot pane width: 16:9 of the 456px canvas height
                           # (608 x 4/3). Flagged + this width -> fills in 16:9, the
                           # window scissor centre-crops to 4:3 in 4:3 mode
-SHIMMER_ALPHA = 70
+SHIMMER_ALPHA = 56        # 20% more transparent than 70 (lets the game art read through)
 SHIMMER_AMP = 0.225       # ping-pong travel (texture-heights, +/-)
 SHIMMER_CYCLES = 2        # down-up cycles per period
 SHIMMER_PERIOD = 900      # frames per full ping-pong (speed = 4*CYC*AMP/PERIOD);
