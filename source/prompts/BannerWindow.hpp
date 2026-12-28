@@ -62,7 +62,6 @@ class BannerWindow : public GuiWindow
 		bool AnimZoomIn;
 		bool AnimationRunning;
 		bool oldAnimationRunning;
-		bool launching; //! Start pressed: black the screen out at once as launch feedback
 
 		u8 BGAlpha;
 		u8 BannerAlpha;

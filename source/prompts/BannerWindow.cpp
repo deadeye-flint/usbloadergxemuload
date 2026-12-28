@@ -66,7 +66,6 @@ BannerWindow::BannerWindow(GameBrowseMenu *m, struct discHdr *header)
 	AnimPosY = 0.5f * (ScreenProps.y - fIconHeight);
 	AnimZoomIn = true;
 	AnimationRunning = false;
-	launching = false;
 
 	int gameIdx;
 
@@ -519,17 +518,9 @@ int BannerWindow::MainLoop()
 {
 	if (startBtn->GetState() == STATE_CLICKED)
 	{
-		// Immediate feedback: black the screen out now (see Draw) so the UI reacts
-		// at once while BootGame loads. The render thread paints it before BootGame
-		// gets to any heavy work.
-		launching = true;
-
 		// If this function was left then the game start was canceled
 		GameWindow::BootGame(dvdheader ? dvdheader : gameList[gameSelected]);
 
-		// Only reached if the launch was canceled/failed: restore the window so the
-		// error prompt (and the banner) are visible again.
-		launching = false;
 		// If it returns from that function reload the list
 		gameList.FilterList();
 		startBtn->ResetState();
@@ -755,16 +746,6 @@ void BannerWindow::Animate(void)
 
 void BannerWindow::Draw(void)
 {
-	// Start was pressed: the launch path (DOL load + teardown) blocks for a moment
-	// before ExitApp finally tears down the GUI. Black the whole screen out at once
-	// so pressing Start reacts immediately instead of leaving the banner frozen on
-	// screen. The render thread hits this well before BootGame does any real work.
-	if(launching)
-	{
-		Menu_DrawRectangle(0.0f, 0.0f, ScreenProps.x, ScreenProps.y, (GXColor) {0, 0, 0, 255}, true);
-		return;
-	}
-
 	bool btnAGrow = (settingsBtn->GetState() == STATE_SELECTED || backBtn->GetState() == STATE_SELECTED);
 	bannerFrame.SetButtonAGrow(btnAGrow);
 	bannerFrame.SetButtonBGrow(startBtn->GetState() == STATE_SELECTED);
