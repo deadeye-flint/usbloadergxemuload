@@ -157,7 +157,7 @@ static inline int AlignUp4(int v)
 	return (v + 3) & ~3;
 }
 
-u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height)
+u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height, bool topLeft)
 {
 	if(!img)
 		return NULL;
@@ -198,7 +198,11 @@ u8 *CustomBanner::LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targ
 	gdImageSaveAlpha(canvas, 1);
 	int transparent = gdImageColorAllocateAlpha(canvas, 0, 0, 0, 127); // fully transparent
 	gdImageFilledRectangle(canvas, 0, 0, ow - 1, oh - 1, transparent);
-	gdImageCopyResampled(canvas, gdImg, (ow - sw) / 2, (oh - sh) / 2, 0, 0, sw, sh, w, h);
+	// Centre the fitted image in the pane, or (topLeft) anchor it at the pane's
+	// top-left corner so the transparent pad lands on the right/bottom only.
+	int dstX = topLeft ? 0 : (ow - sw) / 2;
+	int dstY = topLeft ? 0 : (oh - sh) / 2;
+	gdImageCopyResampled(canvas, gdImg, dstX, dstY, 0, 0, sw, sh, w, h);
 
 	gdImageDestroy(gdImg);
 
@@ -345,10 +349,10 @@ bool CustomBanner::GetIconPaneSize(const char *pane_name, int *w, int *h)
 	return true;
 }
 
-bool CustomBanner::SetBannerPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH)
+bool CustomBanner::SetBannerPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH, bool topLeft)
 {
 	int pngWidth, pngHeight;
-	u8 *texData = LoadTextureFromPngPadded(img, imgSize, targetW, targetH, &pngWidth, &pngHeight);
+	u8 *texData = LoadTextureFromPngPadded(img, imgSize, targetW, targetH, &pngWidth, &pngHeight, topLeft);
 	if(texData)
 	{
 		SetBannerTexture(tex_name, texData, pngWidth, pngHeight, GX_TF_RGBA8);

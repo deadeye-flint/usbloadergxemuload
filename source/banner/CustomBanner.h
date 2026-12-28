@@ -55,7 +55,10 @@ public:
 	bool GetIconPaneSize(const char *pane_name, int *w, int *h);
 	//! Banner-layout versions of the icon aspect/crop helpers (same semantics).
 	//! Aspect = letterbox/pillarbox onto a transparent canvas of targetW x targetH.
-	bool SetBannerPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH);
+	//! topLeft=true anchors the image at the pane's top-left (pad on right/bottom only)
+	//! instead of centring it -- use it when the pane itself is top/left aligned so the
+	//! visible logo hugs that corner rather than floating in the middle of the pad.
+	bool SetBannerPngImageAspect(const char *tex_name, const u8 * img, u32 imgSize, int targetW, int targetH, bool topLeft = false);
 	//! Crop the PNG to aspectW:aspectH (centred) but keep it at ~source resolution
 	//! (unlike the icon crop, which downsamples to the pane). The banner screenshot
 	//! is drawn large and must stay crisp under the nearest-neighbour filter, so we
@@ -71,7 +74,7 @@ public:
 	void SetIconPaneVisible(const char *pane, bool visible);
 private:
 	u8 *LoadTextureFromPng(const u8 * img, u32 imgSize, int *width, int *height);
-	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height);
+	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height, bool topLeft = false);
 	u8 *LoadTextureFromPngCropped(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height);
 	u8 *LoadTextureFromPngCroppedNative(const u8 * img, u32 imgSize, int aspectW, int aspectH, int *width, int *height);
 	// text_list now lives in Banner so it swaps with the layouts (see Banner::swap).

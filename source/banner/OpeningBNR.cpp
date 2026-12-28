@@ -1009,8 +1009,11 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	{
 		int stW, stH;
 		if (!banner->GetBannerPaneSize("P_Studio", &stW, &stH)) { stW = 130; stH = 50; }
+		// Top-left anchor: the P_Studio pane is left/top aligned (to the leftmost star
+		// + PEGI top), so pad the fitted logo on the right/bottom only -- otherwise the
+		// centred pad would float the logo away from that corner.
 		studioOk = banner->SetBannerPngImageAspect("Studio.tpl",
-			Resources::GetFile(meta.studioPng), Resources::GetFileSize(meta.studioPng), stW, stH);
+			Resources::GetFile(meta.studioPng), Resources::GetFileSize(meta.studioPng), stW, stH, true);
 	}
 	if (studioOk)
 	{
