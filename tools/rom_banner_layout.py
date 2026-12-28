@@ -372,11 +372,13 @@ TV_EFFECT_TEX = {
     "Gradient.tpl": ("tv_gradient.png", 6, 1, 1),
     "Vignette.tpl": ("tv_vignette.png", 6, 0, 0),
 }
-# dmg: a tiny 6x6 grid cell tiled to fill via REPEAT (keeps cells at native 6px
-# instead of upscaling a full-tile grid), plus the icon's shimmer band.
+# dmg: a tiny 8x8 grid cell tiled to fill via REPEAT (keeps cells at native 8px
+# instead of upscaling a full-tile grid), plus the icon's shimmer band. Both are
+# pow2 (8x8 / 128x128): GX_REPEAT wraps on a pow2 bitmask, so a non-pow2 cell/scroll
+# tiles compressed-and-duplicated on hardware (see docs/ROM_ARTWORK.md pow2 note).
 DMG_EFFECT_TEX = {
-    "Grid.tpl":    ("biggridpatttern.png", 6, 1, 1),   # RGBA8, REPEAT (tiled 6px cells)
-    "Shimmer.tpl": ("shimmer.png",         6, 1, 1),   # RGBA8, REPEAT (ping-pong scroll)
+    "Grid.tpl":    ("biggridpatttern.png", 6, 1, 1),   # RGBA8, REPEAT (tiled 8px cells, pow2)
+    "Shimmer.tpl": ("shimmer.png",         6, 1, 1),   # RGBA8, REPEAT (128x128 pow2 scroll)
 }
 EFFECT_TEX = {"tv": TV_EFFECT_TEX, "dmg": DMG_EFFECT_TEX}
 EFFECT_DIR = {"tv": TVFX_DIR, "dmg": DOTFX_DIR}
@@ -385,7 +387,7 @@ EFFECT_ALPHA = 22         # noise overlay strength (0..255)
 GRADIENT_ALPHA = 60
 VIGNETTE_ALPHA = 255      # the PNG carries its own per-pixel alpha
 GRID_ALPHA = 41           # dot-matrix grid overlay (~16%)
-GRID_CELL = 6             # biggridpatttern is 6x6 -> tile at native 6px cells
+GRID_CELL = 8             # biggridpatttern is 8x8 (pow2) -> tile at native 8px cells
 GRID_W = 832              # grid pane width: wider than the 608 canvas so that after
                           # the widescreen flag squeezes X (~0.82) it still covers the
                           # full 16:9 screen; UV scales with it to keep square cells

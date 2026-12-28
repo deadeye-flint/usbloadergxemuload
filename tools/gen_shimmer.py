@@ -13,7 +13,7 @@ texture tiles cleanly under the REPEAT wrap the scroll uses.
 Usage:
     gen_shimmer.py [out.png] [--size WxH] [--sigma S] [--peak A] [--sat S] [--val V]
         out.png     default assets-src/dotfx/shimmer.png
-        --size      default 128x96 (the icon tile)
+        --size      default 128x128 (both pow2 for the REPEAT scroll wrap)
         --sigma     band half-width as a fraction of height (default 0.08)
         --peak      peak alpha 0..255 at the band centre (default 255)
         --sat/--val HSV saturation/value of the rainbow (default 1.0 / 1.0)
@@ -65,7 +65,9 @@ def band(w, h, sigma, peak, sat, val):
 def main():
     args = sys.argv[1:]
     out = "assets-src/dotfx/shimmer.png"
-    w, h, sigma, peak, sat, val = 128, 96, 0.08, 255, 1.0, 1.0
+    # 128x128 (both pow2): the dmg effect scrolls this under GX_REPEAT, which wraps on
+    # a pow2 bitmask -- a non-pow2 height (e.g. 96) tiles duplicated/stepped on hardware.
+    w, h, sigma, peak, sat, val = 128, 128, 0.08, 255, 1.0, 1.0
     i = 0
     while i < len(args):
         a = args[i]
