@@ -47,7 +47,13 @@ void AddBootArgument(const char *argv, unsigned int size)
 int CopyHomebrewMemory(u8 *temp, u32 pos, u32 len)
 {
 	homebrewsize += len;
-	memcpy((homebrewbuffer) + pos, temp, len);
+	// memmove, not memcpy: the destination (EXECUTE_ADDR == 0x92000000) lies inside
+	// the MEM2 general-purpose heap, and the source buffer is malloc'd from that same
+	// heap. On a large ROM library the buffer can straddle 0x92000000 in the unsafe
+	// direction (dest > src, overlapping), where a forward memcpy clobbers source
+	// bytes before reading them and corrupts the image mid-copy -> garbage boot /
+	// black screen. memmove copies in the correct direction for any overlap.
+	memmove((homebrewbuffer) + pos, temp, len);
 
 	return 1;
 }
