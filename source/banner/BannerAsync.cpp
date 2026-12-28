@@ -222,7 +222,16 @@ void BannerAsync::ThreadInit(void)
 	if (Thread == LWP_THREAD_NULL)
 	{
 		LWP_MutexInit(&ListLock, false);
-		LWP_CreateThread(&Thread, BannerAsyncThread, NULL, NULL, 65536, 70);
+		// Priority 50: *below* the main menu thread (libogc default 64) on purpose.
+		// Composing a ROM channel-icon is heavy (CreateROMIcon decodes several PNGs
+		// from SD and scales them per icon, dozens per page). At the original 70 this
+		// worker outranked the main loop, so while it churned the grid's prefetch
+		// queue the main thread -- which polls button clicks (open channel, switch
+		// display) -- was starved and input appeared dead, even though the render
+		// thread (LWP_PRIO_HIGHEST) kept drawing/animating smoothly. Running the
+		// generator below the main thread lets clicks through; icons still fill in
+		// during the main loop's 50ms idle and the render thread's vsync waits.
+		LWP_CreateThread(&Thread, BannerAsyncThread, NULL, NULL, 65536, 50);
 	}
 }
 
