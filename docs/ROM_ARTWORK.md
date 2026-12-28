@@ -365,10 +365,21 @@ identical; only `LoadIcon`'s source file changes.
 Tunables are constants in `rom_icon_build.py` (`EFFECT_ALPHA`, `NOISE_STEP`,
 `GRADIENT_ALPHA`, `GRADIENT_SCROLL`, `VIGNETTE_ALPHA`).
 
+**⚠ REPEAT wrap needs power-of-two dimensions.** GX wraps `GX_REPEAT`/`GX_MIRROR`
+textures with a bitmask, so the wrap period is the *next power of two*, not the real
+size. A non-pow2 texture under REPEAT samples **compressed/duplicated** on hardware —
+on a clean ramp this reads as several harsh repeated steps (it looks fine in
+`bnr_preview`, which wraps at the true pixel height). The gradient is therefore
+**8×64** (both dims pow2); it was 8×96 and showed exactly this doubling on-device.
+Non-pow2 is only safe with `GX_CLAMP` (e.g. the vignette). The noise is still
+`128×96` + REPEAT, but random snow hides the mis-wrap (no visible gaps), so it's left
+as-is. If you author a new REPEAT effect texture, keep **both** dimensions pow2.
+
 **Baked, not runtime-filled.** Unlike the per-ROM layers (screenshot/title/logo/
 console), the effect art is generic to the whole family, so it is **baked into the
-`.bnr` as real TPLs** by `tools/png2tpl.py` (I8 for noise/gradient, RGBA8 for the
-vignette; the gradient TPL + its material use `GX_REPEAT` so the scroll tiles).
+`.bnr` as real TPLs** by `tools/png2tpl.py` (I8 for noise; RGBA8 for the gradient and
+vignette; the gradient TPL + its material use `GX_REPEAT` so the scroll tiles — see
+the pow2 warning above).
 Source PNGs live in `assets-src/tvfx/` (versioned, **not** embedded — outside the
 `filelist.sh` sweep). So `rom_banner_tv.bnr` is self-contained; `CreateROMIcon`
 only fills the per-ROM placeholder layers at runtime.
