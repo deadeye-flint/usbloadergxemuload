@@ -771,26 +771,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	// 5) Solid black backdrop, visible behind the logo + console in the final stage.
 	SetIconSolid(newBanner, "Background.tpl", 0, 0, 0);
 
-	// --- TEMP DIAGNOSTIC: log which file feeds each ROM channel-icon layer. The
-	//     "homebrew" picture on some ROMs must be a real PNG in one of these
-	//     folders; this shows exactly which layer + path per ROM. Remove once the
-	//     stray-artwork issue is understood.
-	const char *shotSrc  = dbgPreview[0] ? dbgPreview
-	                     : "(default channel_rom_default_screen.png)";
-	const char *titleSrc = dbgTitle[0] ? dbgTitle
-	                     : dbgPreview[0] ? "(preview reused)"
-	                     : "(default channel_rom_default_screen.png)";
-	bool hasIcon = sys && sys->icon[0] && CheckFile(sys->icon);
-	gprintf("ROMIcon[%s] sys=%s bnr=%s MEM2free=%u KB\n"
-	        "    screenshot: %s\n"
-	        "    title     : %s\n"
-	        "    logo      : %s\n"
-	        "    console   : %s\n",
-	        header->title, sys ? sys->name : "(none)", bnrFile,
-	        (unsigned)(MEM2_freesize() / 1024),
-	        shotSrc, titleSrc,
-	        dbgLogo[0] ? dbgLogo : "(text game name)",
-	        hasIcon ? sys->icon : "(text console name)");
+	// NB: no per-icon gprintf here. With DEBUG_TO_FILE every gprintf does a full
+	// fopen("sd:/debug.txt","a")/fwrite/fclose -- the append seeks to EOF (libfat
+	// walks the cluster chain) and fclose forces an SD write, both growing with the
+	// file. Doing that for each of hundreds of ROM icons made generation crawl worse
+	// over time (and never recover on a mode switch, since the log keeps growing) and
+	// contended with the artwork PNG reads on the same card. The dbg* strings are
+	// still filled above so this can be re-enabled briefly for artwork debugging.
 
 	return newBanner;
 }
