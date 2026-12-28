@@ -436,8 +436,12 @@ def _clean_banner_brlyt(b, variant="base"):
     #  - leftmost star (SINGLE_LINEA) left border = screen-x 24; the banner projection
     #    magnifies canvas[-304,+304]->screen[0,640] (x1.0526), so screen-x 24 = canvas_x
     #    24/1.0526 - 304 ~= -281  -> translate.x (= left edge with left origin) = -281.
-    #  - PEGI top = P_Rating ty(-80) + 60/2 = -50 (same banner projection, so exact);
-    #    centre-origin y so translate.y = top - 50/2 = -75.
+    #  - PEGI top = P_Rating ty(-80) + 60/2 = -50 (same banner projection, so exact).
+    # The HEIGHT is sized to fill the gap between the PEGI top and the star-row TOP so
+    # the logo sits directly above the stars with no gap and no overlap: the star bottom
+    # is aligned with the PEGI bottom (-110) and the 32px star image is ~31 canvas units
+    # tall (after the ~1.02 vertical banner magnification), so the star top ~= -78. Height
+    # = -50 - (-78) = 28; centre-origin y so translate.y = top - 28/2 = -64.
     LO = 3
     content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
@@ -448,13 +452,13 @@ def _clean_banner_brlyt(b, variant="base"):
         b.clone_pane("T_name", "P_CoverText", translate=(-154, 108, 0),
                      size=(180, 180), scale=(1.0, 1.0), visible=False,
                      font_size=22.0, text_height=180.0, widescreen=True),
-        img("P_Studio",     "Studio.tpl",     (-281, -75, 0),  (130, 50), origin=LO),
+        img("P_Studio",     "Studio.tpl",     (-281, -64, 0),  (130, 28), origin=LO),
         # Twin text pane over the studio logo: the publisher name as text when no
         # baked logo matches. Hidden by default; CreateROMBanner shows exactly one
         # of P_Studio / P_StudioText (mirrors the P_Cover / P_CoverText pair).
-        b.clone_pane("T_name", "P_StudioText", translate=(-281, -75, 0),
-                     size=(130, 50), scale=(1.0, 1.0), visible=False,
-                     font_size=16.0, text_height=50.0, widescreen=True, origin=LO),
+        b.clone_pane("T_name", "P_StudioText", translate=(-281, -64, 0),
+                     size=(130, 28), scale=(1.0, 1.0), visible=False,
+                     font_size=16.0, text_height=28.0, widescreen=True, origin=LO),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]
     # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. The
