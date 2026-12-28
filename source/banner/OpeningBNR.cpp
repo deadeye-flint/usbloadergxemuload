@@ -684,6 +684,15 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		titleW = 128;
 		titleH = 96;
 	}
+	// The screenshot/title panes carry no widescreen flag, so in 16:9 the tile is
+	// anamorphically stretched to ~16:9 on screen (128x96 -> ~170x96). Crop the fill
+	// art to that wider aspect so it fills the stretched tile correctly instead of a
+	// 4:3 crop looking squashed/wide. 4:3 x 4/3 = 16:9.
+	if (Settings.widescreen)
+	{
+		shotW = (int)(shotW * 4.0f / 3.0f + 0.5f);
+		titleW = (int)(titleW * 4.0f / 3.0f + 0.5f);
+	}
 
 	// 1) Screenshot layer: preview, else the default screen. A failed decode (bad/
 	//    empty art file) falls through to the default so the pane never keeps the
@@ -938,6 +947,12 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	//    cover/artwork cascade.
 	int shotW, shotH;
 	if (!banner->GetBannerPaneSize("P_Screenshot", &shotW, &shotH)) { shotW = 608; shotH = 456; }
+	// The screenshot pane is full-bleed with no widescreen flag, so in 16:9 it is
+	// anamorphically stretched to fill the wider screen. Crop the art to 16:9 to match
+	// (608x456 4:3 -> ~811x456 16:9) so a wide game shows its full frame instead of a
+	// centre-cropped 4:3 slice stretched sideways.
+	if (Settings.widescreen)
+		shotW = (int)(shotW * 4.0f / 3.0f + 0.5f);
 	u8 *shot = NULL;
 	u32 shotSize = 0;
 	if (art)

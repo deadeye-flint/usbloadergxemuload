@@ -130,7 +130,7 @@ class Brlyt:
 
     def build_solid_rect(self, name, translate, size, rgba,
                          material="T_color", origin=4, alpha=255,
-                         scale=(1.0, 1.0)):
+                         scale=(1.0, 1.0), widescreen=False):
         """Return a leaf pic1 Section filled with a solid colour (rgba 0-255)
         via the 4 vertex colours + a texture-less material. Does not insert."""
         mi = self.material_index(material)
@@ -139,7 +139,7 @@ class Brlyt:
         r, g, b, a = rgba
         d = bytearray(0x60)                           # Pane::Header(0x4C)+QuadPane(0x14)
         struct.pack_into(">II", d, 0, 0x70696331, 0x60)   # 'pic1', size
-        d[8] = 0x01                                    # flags: visible
+        d[8] = 0x01 | (0x04 if widescreen else 0)      # flags: visible (+widescreen)
         d[9] = origin
         d[10] = alpha
         nm = name.encode("ascii")[:16]
@@ -250,7 +250,7 @@ class Brlyt:
     def clone_pane(self, src_name, new_name, translate=None, size=None,
                    material=None, scale=None, visible=True, alpha=None,
                    vertex_white=False, font_size=None, text_height=None,
-                   tex_scale=None):
+                   tex_scale=None, widescreen=False):
         """Return a Section cloned from an existing pane with overrides. Keeps
         the source's texcoords (pic1) / text buffer (txt1) so the clone is valid
         without rebuilding those. vertex_white forces opaque-white vertex colours
@@ -267,6 +267,7 @@ class Brlyt:
         if size is not None:
             struct.pack_into(">ff", d, 8 + 0x3C, float(size[0]), float(size[1]))
         d[8] = (d[8] | 1) if visible else (d[8] & ~1)
+        d[8] = (d[8] | 0x04) if widescreen else (d[8] & ~0x04)  # FLAG_WIDESCREEN
         if alpha is not None:
             d[10] = alpha
         if src.magic == b"pic1":
@@ -383,6 +384,9 @@ GRADIENT_ALPHA = 60
 VIGNETTE_ALPHA = 255      # the PNG carries its own per-pixel alpha
 GRID_ALPHA = 41           # dot-matrix grid overlay (~16%)
 GRID_CELL = 6             # biggridpatttern is 6x6 -> tile at native 6px cells
+GRID_W = 832              # grid pane width: wider than the 608 canvas so that after
+                          # the widescreen flag squeezes X (~0.82) it still covers the
+                          # full 16:9 screen; UV scales with it to keep square cells
 SHIMMER_ALPHA = 70
 SHIMMER_AMP = 0.225       # ping-pong travel (texture-heights, +/-)
 SHIMMER_CYCLES = 2        # down-up cycles per period
@@ -410,10 +414,14 @@ def _clean_banner_brlyt(b, variant="base"):
         ti = b.append_texture(t)
         mat[t] = b.append_material_textured(t[:-4], ti)   # "Screenshot", ...
     # 2) clone image/text panes from the template BEFORE stripping it
-    img = lambda name, src_tex, T, size: b.clone_pane(
+    # Logos/text/badges carry the widescreen flag (ws=True) so they keep their 4:3
+    # proportions in 16:9 (Pane::Render counter-squeezes X by ~0.82). The full-bleed
+    # screenshot opts out (ws=False): it is meant to stretch to fill the screen, and
+    # CreateROMBanner crops its art to 16:9 to match. Effects stay unflagged too.
+    img = lambda name, src_tex, T, size, ws=True: b.clone_pane(
         "HBPic", name, translate=T, size=size, scale=(1.0, 1.0),
-        material=mat[src_tex], vertex_white=True)
-    screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (608, 456))
+        material=mat[src_tex], vertex_white=True, widescreen=ws)
+    screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (608, 456), ws=False)
     # Content that sits UNDER the TV effect (so it reads as part of the "screen").
     # P_Studio (publisher logo) is behind P_EmuLogo; left-aligned with the cover
     # (X=60) and TOP-aligned with the PEGI/rating logo top so it clears the rating
@@ -427,14 +435,14 @@ def _clean_banner_brlyt(b, variant="base"):
         # texture-less T_name txt1 so it needs no texture/material surgery.
         b.clone_pane("T_name", "P_CoverText", translate=(-154, 108, 0),
                      size=(180, 180), scale=(1.0, 1.0), visible=False,
-                     font_size=22.0, text_height=180.0),
+                     font_size=22.0, text_height=180.0, widescreen=True),
         img("P_Studio",     "Studio.tpl",     (-179, -58, 0),  (130, 50)),
         # Twin text pane over the studio logo: the publisher name as text when no
         # baked logo matches. Hidden by default; CreateROMBanner shows exactly one
         # of P_Studio / P_StudioText (mirrors the P_Cover / P_CoverText pair).
         b.clone_pane("T_name", "P_StudioText", translate=(-179, -58, 0),
                      size=(130, 50), scale=(1.0, 1.0), visible=False,
-                     font_size=16.0, text_height=50.0),
+                     font_size=16.0, text_height=50.0, widescreen=True),
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
     ]
     # Rating/players/system-icon stay ON TOP of the effect so they stay crisp.
@@ -442,14 +450,14 @@ def _clean_banner_brlyt(b, variant="base"):
     # system icon badge sits top-left at (518, 259), 64x64, on a 40%-black backing.
     # Centre-origin conversion: tx = X + W/2 - 304, ty = 228 - (Y + H/2).
     ui = [
-        b.build_solid_rect("P_PlayersBG",  (197, -63, 0),  (18, 62),  (0, 0, 0, 255)),
+        b.build_solid_rect("P_PlayersBG",  (197, -63, 0),  (18, 62),  (0, 0, 0, 255), widescreen=True),
         img("P_Players",    "Players.tpl",    (197, -63, 0),   (16, 60)),
         img("P_Rating",     "Rating.tpl",     (157, -63, 0),   (48, 60)),
-        b.build_solid_rect("P_RateLabelBg", (156, -87.5, 0), (46, 13), (0, 0, 0, 255)),
+        b.build_solid_rect("P_RateLabelBg", (156, -87.5, 0), (46, 13), (0, 0, 0, 255), widescreen=True),
         b.clone_pane("T_name", "P_RateLabel", translate=(156, -87.5, 0),
                      size=(46, 13), scale=(1.0, 1.0),
-                     font_size=11.0, text_height=13.0),
-        b.build_solid_rect("P_SystemIconBG", (246, -63, 0), (64, 64), (0, 0, 0, 102)),
+                     font_size=11.0, text_height=13.0, widescreen=True),
+        b.build_solid_rect("P_SystemIconBG", (246, -63, 0), (64, 64), (0, 0, 0, 102), widescreen=True),
         img("P_SystemIcon", "SystemIcon.tpl", (246, -63, 0), (64, 64)),
     ]
     # 3) effect layers (above cover/emu, below the rating UI) for an effect variant.
@@ -462,9 +470,9 @@ def _clean_banner_brlyt(b, variant="base"):
         for t in EFFECT_TEX[variant]:
             b.append_texture(t)
         tex = lambda name: b.texture_names().index(name)
-        fx = lambda name, m, a, ts=None: b.clone_pane(
-            "HBPic", name, translate=(0, 0, 0), size=(608, 456), scale=(1.0, 1.0),
-            material=m, vertex_white=True, alpha=a, tex_scale=ts)
+        fx = lambda name, m, a, ts=None, ws=False, size=(608, 456): b.clone_pane(
+            "HBPic", name, translate=(0, 0, 0), size=size, scale=(1.0, 1.0),
+            material=m, vertex_white=True, alpha=a, tex_scale=ts, widescreen=ws)
         if variant == "tv":
             m_eff = b.append_material_textured("P_Effect", tex("Noise0.tpl"), wrap=rep)
             m_grd = b.append_material_textured("P_Gradient", tex("Gradient.tpl"), wrap=rep)
@@ -483,9 +491,12 @@ def _clean_banner_brlyt(b, variant="base"):
         elif variant == "dmg":
             m_grid = b.append_material_textured("P_Grid", tex("Grid.tpl"), wrap=rep)
             m_shim = b.append_material_textured("P_Shimmer", tex("Shimmer.tpl"), wrap=rep)
-            grid_uv = (608.0 / GRID_CELL, 456.0 / GRID_CELL)   # 6px cells tiled to fill
+            # Grid gets the widescreen flag + GRID_W width so its cells stay square in
+            # 16:9 (see GRID_W); UV scales with the width to keep native GRID_CELL px.
+            # Shimmer stays an unflagged full-bleed effect.
+            grid_uv = (GRID_W / float(GRID_CELL), 456.0 / GRID_CELL)
             effect = [
-                fx("P_Grid", m_grid, GRID_ALPHA, ts=grid_uv),
+                fx("P_Grid", m_grid, GRID_ALPHA, ts=grid_uv, ws=True, size=(GRID_W, 456)),
                 fx("P_Shimmer", m_shim, SHIMMER_ALPHA),
             ]
     # z-order: screenshot (back) -> cover/emu -> TV effect -> rating/players (front)

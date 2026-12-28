@@ -69,6 +69,12 @@ POP_SCALE     = 1.0 / LOGO_WIN_FRAC        # 1.111  (90% pane -> 100% window)
 POP_START     = 0.6
 
 PANES = ["P_Background", "P_Title", "P_Screenshot", "P_Gamelogo"]
+
+# Panes that carry the widescreen flag (FLAG_WIDESCREEN 0x04) so they keep their
+# proportions in 16:9 (Pane::Render squeezes X ~0.82). Only the game logo + its text
+# twin: the background/title/screenshot are full-bleed and meant to stretch to fill
+# the tile (CreateROMIcon crops their art to 16:9 to match).
+WIDESCREEN_PANES = {"P_Gamelogo", "T_Gamelogo"}
 TEXS  = ["Background.tpl", "Title.tpl", "Screenshot.tpl", "Gamelogo.tpl"]
 # geometry: (translate xyz, scale xy, size wh)   +y is UP, origin = centre
 # Game logo is 90% of the 128x96 window, centred.
@@ -267,6 +273,8 @@ def make_material(template96, name, tex_index, wrap_s=0, wrap_t=0):
 def make_pic(template128, name, mat_index, geo):
     p = bytearray(template128)
     p[8] |= 0x01                                   # visible
+    if name in WIDESCREEN_PANES:
+        p[8] |= 0x04                               # FLAG_WIDESCREEN
     p[10] = 0xFF                                    # base alpha (brlan drives it)
     p[12:28] = name.encode("ascii")[:16].ljust(16, b"\x00")
     (tx, ty, tz), (sx, sy), (w, h) = geo
@@ -289,6 +297,8 @@ def make_txt(template, name, geo, mat_index, font_index, font_size):
     string is left as-is -- the runtime always SetText()s a shown text pane."""
     p = bytearray(template)
     p[8] |= 0x01                                   # visible (code hides the unused twin)
+    if name in WIDESCREEN_PANES:
+        p[8] |= 0x04                               # FLAG_WIDESCREEN
     p[9] = 4                                         # pane origin = centre/centre
     p[10] = 0xFF                                    # base alpha (brlan drives it)
     p[12:28] = name.encode("ascii")[:16].ljust(16, b"\x00")
