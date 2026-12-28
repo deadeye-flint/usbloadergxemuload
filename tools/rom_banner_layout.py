@@ -393,8 +393,14 @@ NOISE_SEED = 0xC0FFEE
 NOISE_TILE = (3.0, 2.0)   # noise tiling: 3x horizontal, 2x vertical (finer grain)
 NOISE_HEIGHT = 346        # noise covers only the top band (the visible screenshot
                           # region; the screenshot settles with its bottom at ~344px)
-TV_LOOP = 300             # effect loop length (frames)
+TV_LOOP = 900             # effect loop length (frames); 900 = icon loop -> same slow drift
 GRADIENT_SCROLL = 1.0     # texture-heights scrolled per loop (seamless under REPEAT)
+# Constant scroll speed in texture-heights/frame. The gradient drifts at this rate in
+# BOTH the intro and the loop (no ease): keys use this as the Hermite slope at both ends,
+# which collapses the cubic to a straight line (Animator.cpp HermiteKeyHandler::GetFrame).
+# Matches the icon's rate (1 height / 900f). The loop scrolls exactly 1.0 (integer) so it
+# wraps seamlessly under REPEAT; the loop starts at the phase the intro left off.
+GRADIENT_RATE = GRADIENT_SCROLL / TV_LOOP
 
 
 def _clean_banner_brlyt(b, variant="base"):
@@ -482,10 +488,12 @@ LOGO_IN_PEAK = 48           # cover overshoot frame
 LOGO_IN_END = 60            # 1 s: cover settled
 
 
-def _effect_anims(brlan, variant, loop_len):
+def _effect_anims(brlan, variant, loop_len, grad_phase0=0.0):
     """Material animators for the effect family, over loop_len frames.
     tv:  RLTP noise flip-book (palette) + RLTS gradient scroll.
-    dmg: RLTS shimmer ping-pong (the grid is static via its base alpha)."""
+    dmg: RLTS shimmer ping-pong (the grid is static via its base alpha).
+    grad_phase0 = the gradient's texture-ty at frame 0 (so the loop continues from
+    where the intro left off); the scroll is linear at GRADIENT_RATE in both."""
     if variant == "tv":
         rng = random.Random(NOISE_SEED)
         keys, prev = [], -1
@@ -496,8 +504,11 @@ def _effect_anims(brlan, variant, loop_len):
             keys.append((f, 0, idx)); prev = idx
         noise = brlan.Animator("P_Effect", [brlan.Tag(brlan.RLTP, [
             brlan.Channel(0x00, keys, data_type=brlan.STEP, index=0)])], is_material=True)
+        # linear drift: equal endpoint slopes = GRADIENT_RATE collapse the Hermite to a
+        # straight line (constant speed, no ease). delta over this window = rate*frames.
         grad = brlan.Animator("P_Gradient", [brlan.Tag(brlan.RLTS, [
-            brlan.Channel(0x01, [(0, 0.0, 0.0), (loop_len, GRADIENT_SCROLL, 0.0)],
+            brlan.Channel(0x01, [(0, grad_phase0, GRADIENT_RATE),
+                                 (loop_len, grad_phase0 + GRADIENT_RATE * loop_len, GRADIENT_RATE)],
                           index=0)])], is_material=True)
         return [noise, grad]
     if variant == "dmg":
@@ -542,7 +553,11 @@ def _banner_loop_brlan(variant):
     import brlan
     # dmg loops over the full shimmer ping-pong so it stays seamless at 1/3 speed.
     loop_len = SHIMMER_PERIOD if variant == "dmg" else TV_LOOP
-    return brlan.build(loop_len, _effect_anims(brlan, variant, loop_len),
+    # tv: pick up the gradient drift where the intro (SHOT_PAN_END frames) left it, so the
+    # intro->loop handoff is continuous at constant speed; the loop scrolls exactly 1.0
+    # (= GRADIENT_RATE*TV_LOOP), an integer height, so the loop point wraps seamlessly too.
+    grad_phase0 = GRADIENT_RATE * SHOT_PAN_END if variant == "tv" else 0.0
+    return brlan.build(loop_len, _effect_anims(brlan, variant, loop_len, grad_phase0),
                        loop=True, palette_names=_effect_palette(variant))
 
 
