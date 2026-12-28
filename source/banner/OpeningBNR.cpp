@@ -670,28 +670,22 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	// Screenshot/Title fill their panes by CROPPING to the pane aspect (object-fit:
 	// cover), so wide (e.g. GBA) or tall art fills the tile without distortion
 	// instead of stretching. The texture is scaled to the pane's own pixel size
-	// (the icon is drawn tiny, so a source-res texture just wastes MEM2). Both
-	// panes are the full 128x96 tile.
+	// (the icon is drawn tiny, so a source-res texture just wastes MEM2). Both panes
+	// are authored 16:9 (170x96) and carry FLAG_WIDESCREEN: the crop target follows
+	// the pane size, so this yields a 16:9 crop in every screen mode (cacheable --
+	// no dependence on Settings.widescreen). In 16:9 the flag + anamorphic stretch
+	// shows the whole thing; in 4:3 the tile scissor crops it to the centre 4:3.
 	int shotW, shotH;
 	if (!newBanner->GetIconPaneSize("P_Screenshot", &shotW, &shotH))
 	{
-		shotW = 128;
+		shotW = 170;
 		shotH = 96;
 	}
 	int titleW, titleH;
 	if (!newBanner->GetIconPaneSize("P_Title", &titleW, &titleH))
 	{
-		titleW = 128;
+		titleW = 170;
 		titleH = 96;
-	}
-	// The screenshot/title panes carry no widescreen flag, so in 16:9 the tile is
-	// anamorphically stretched to ~16:9 on screen (128x96 -> ~170x96). Crop the fill
-	// art to that wider aspect so it fills the stretched tile correctly instead of a
-	// 4:3 crop looking squashed/wide. 4:3 x 4/3 = 16:9.
-	if (Settings.widescreen)
-	{
-		shotW = (int)(shotW * 4.0f / 3.0f + 0.5f);
-		titleW = (int)(titleW * 4.0f / 3.0f + 0.5f);
 	}
 
 	// 1) Screenshot layer: preview, else the default screen. A failed decode (bad/
@@ -941,18 +935,14 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");
 	u32 defltSize = Resources::GetFileSize("channel_rom_default_screen.png");
 
-	// 1) Screenshot: screenshots/<title>.png cropped to the pane's 4:3 at native
+	// 1) Screenshot: screenshots/<title>.png cropped to the pane aspect at native
 	//    resolution so GX's nearest filter keeps the pixels crisp when it scales the
 	//    quad to full width; else the baked default screen. Screenshot art only — no
-	//    cover/artwork cascade.
+	//    cover/artwork cascade. The pane is authored 16:9 (811x456) + FLAG_WIDESCREEN,
+	//    so cropping to the pane size gives a 16:9 crop in every mode (cacheable); the
+	//    flag fills the screen in 16:9 and the window scissor centre-crops it in 4:3.
 	int shotW, shotH;
-	if (!banner->GetBannerPaneSize("P_Screenshot", &shotW, &shotH)) { shotW = 608; shotH = 456; }
-	// The screenshot pane is full-bleed with no widescreen flag, so in 16:9 it is
-	// anamorphically stretched to fill the wider screen. Crop the art to 16:9 to match
-	// (608x456 4:3 -> ~811x456 16:9) so a wide game shows its full frame instead of a
-	// centre-cropped 4:3 slice stretched sideways.
-	if (Settings.widescreen)
-		shotW = (int)(shotW * 4.0f / 3.0f + 0.5f);
+	if (!banner->GetBannerPaneSize("P_Screenshot", &shotW, &shotH)) { shotW = 811; shotH = 456; }
 	u8 *shot = NULL;
 	u32 shotSize = 0;
 	if (art)

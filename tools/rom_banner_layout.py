@@ -387,6 +387,9 @@ GRID_CELL = 6             # biggridpatttern is 6x6 -> tile at native 6px cells
 GRID_W = 832              # grid pane width: wider than the 608 canvas so that after
                           # the widescreen flag squeezes X (~0.82) it still covers the
                           # full 16:9 screen; UV scales with it to keep square cells
+SHOT_W = 811              # screenshot pane width: 16:9 of the 456px canvas height
+                          # (608 x 4/3). Flagged + this width -> fills in 16:9, the
+                          # window scissor centre-crops to 4:3 in 4:3 mode
 SHIMMER_ALPHA = 70
 SHIMMER_AMP = 0.225       # ping-pong travel (texture-heights, +/-)
 SHIMMER_CYCLES = 2        # down-up cycles per period
@@ -414,14 +417,15 @@ def _clean_banner_brlyt(b, variant="base"):
         ti = b.append_texture(t)
         mat[t] = b.append_material_textured(t[:-4], ti)   # "Screenshot", ...
     # 2) clone image/text panes from the template BEFORE stripping it
-    # Logos/text/badges carry the widescreen flag (ws=True) so they keep their 4:3
-    # proportions in 16:9 (Pane::Render counter-squeezes X by ~0.82). The full-bleed
-    # screenshot opts out (ws=False): it is meant to stretch to fill the screen, and
-    # CreateROMBanner crops its art to 16:9 to match. Effects stay unflagged too.
-    img = lambda name, src_tex, T, size, ws=True: b.clone_pane(
+    # Logos/text/badges AND the screenshot all carry the widescreen flag so they keep
+    # their proportions in 16:9 (Pane::Render squeezes X ~0.82). The full-bleed
+    # screenshot is authored 16:9 (SHOT_W x 456) so the flag fills the screen in 16:9
+    # while the BannerWindow scissor centre-crops it to 4:3 in 4:3 mode (Nintendo
+    # channel behaviour). Effects stay unflagged (fine to stretch).
+    img = lambda name, src_tex, T, size: b.clone_pane(
         "HBPic", name, translate=T, size=size, scale=(1.0, 1.0),
-        material=mat[src_tex], vertex_white=True, widescreen=ws)
-    screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (608, 456), ws=False)
+        material=mat[src_tex], vertex_white=True, widescreen=True)
+    screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (SHOT_W, 456))
     # Content that sits UNDER the TV effect (so it reads as part of the "screen").
     # P_Studio (publisher logo) is behind P_EmuLogo; left-aligned with the cover
     # (X=60) and TOP-aligned with the PEGI/rating logo top so it clears the rating

@@ -71,19 +71,25 @@ POP_START     = 0.6
 PANES = ["P_Background", "P_Title", "P_Screenshot", "P_Gamelogo"]
 
 # Panes that carry the widescreen flag (FLAG_WIDESCREEN 0x04) so they keep their
-# proportions in 16:9 (Pane::Render squeezes X ~0.82). Only the game logo + its text
-# twin: the background/title/screenshot are full-bleed and meant to stretch to fill
-# the tile (CreateROMIcon crops their art to 16:9 to match).
-WIDESCREEN_PANES = {"P_Gamelogo", "T_Gamelogo"}
+# proportions in 16:9 (Pane::Render squeezes X ~0.82). The game logo + its text twin,
+# plus the full-bleed title/screenshot: those are authored 16:9 (TILE_WIDE wide) so the
+# flag fills the tile in 16:9 while the grid's per-tile scissor centre-crops them to 4:3
+# in 4:3 mode (Nintendo channel-icon behaviour). The solid black background stays 4:3 /
+# unflagged -- it only ever needs to cover the tile and a stretched black is invisible.
+WIDESCREEN_PANES = {"P_Gamelogo", "T_Gamelogo", "P_Title", "P_Screenshot"}
 TEXS  = ["Background.tpl", "Title.tpl", "Screenshot.tpl", "Gamelogo.tpl"]
 # geometry: (translate xyz, scale xy, size wh)   +y is UP, origin = centre
 # Game logo is 90% of the 128x96 window, centred.
 LOGO_W = 128 * LOGO_WIN_FRAC                   # 115.2
 LOGO_H = 96 * LOGO_WIN_FRAC                    # 86.4
+# Full-bleed layers are authored 16:9 (TILE_WIDE x 96, centred) + flagged so they fill
+# the tile in 16:9 and scissor-crop to the centre 4:3 in 4:3 mode (see WIDESCREEN_PANES).
+# The background stays the 4:3 tile (unflagged); it is solid black so stretch is moot.
+TILE_WIDE = 170           # 16:9 of the 96px tile height (128 x 4/3)
 GEO = {
     "P_Background": ((0, 0, 0), (1.0, 1.0), (128, 96)),
-    "P_Title":      ((0, 0, 0), (1.0, 1.0), (128, 96)),
-    "P_Screenshot": ((0, 0, 0), (1.0, 1.0), (128, 96)),   # fills window; no zoom/pan
+    "P_Title":      ((0, 0, 0), (1.0, 1.0), (TILE_WIDE, 96)),
+    "P_Screenshot": ((0, 0, 0), (1.0, 1.0), (TILE_WIDE, 96)),  # fills window; no zoom/pan
     "P_Gamelogo":   ((0, 0, 0), (1.0, 1.0), (LOGO_W, LOGO_H)),  # centred; pop via brlan
 }
 
