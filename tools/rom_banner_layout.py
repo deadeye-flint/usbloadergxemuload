@@ -424,9 +424,10 @@ def _clean_banner_brlyt(b, variant="base"):
     # screenshot is authored 16:9 (SHOT_W x 456) so the flag fills the screen in 16:9
     # while the BannerWindow scissor centre-crops it to 4:3 in 4:3 mode (Nintendo
     # channel behaviour). Effects stay unflagged (fine to stretch).
-    img = lambda name, src_tex, T, size, origin=None: b.clone_pane(
+    img = lambda name, src_tex, T, size, origin=None, alpha=None: b.clone_pane(
         "HBPic", name, translate=T, size=size, scale=(1.0, 1.0),
-        material=mat[src_tex], vertex_white=True, widescreen=True, origin=origin)
+        material=mat[src_tex], vertex_white=True, widescreen=True, origin=origin,
+        alpha=alpha)
     screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (SHOT_W, 456))
     # Content that sits UNDER the TV effect (so it reads as part of the "screen").
     # P_Studio (publisher logo, behind P_EmuLogo) mirrors the right cluster on the LEFT:
@@ -459,7 +460,8 @@ def _clean_banner_brlyt(b, variant="base"):
         b.clone_pane("T_name", "P_StudioText", translate=(-281, -64, 0),
                      size=(130, 28), scale=(1.0, 1.0), visible=False,
                      font_size=16.0, text_height=28.0, widescreen=True, origin=LO),
-        img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625)),
+        # 70% opaque so the emulator logo reads as a subtle watermark over the effect.
+        img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625), alpha=179),
     ]
     # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. The
     # whole cluster is RIGHT-aligned: origin 5 (= right/centre, AlignHor=2) makes each

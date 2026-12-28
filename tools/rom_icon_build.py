@@ -107,8 +107,9 @@ TEXT_GEO = {
 }
 # Game names run long (e.g. "Metroid Fusion (D, F, E)") and the Textbox has no
 # auto-wrap, so only a few glyphs fit across the 128px tile. A smaller font fits
-# more of the name; 14px is a readable compromise on the tile.
-TEXT_FONTSIZE = {"T_Gamelogo": 14.0}
+# more of the name; 14px was a readable compromise on the tile, bumped ~1/3
+# larger (14 -> 19) so short/medium names are easier to read at icon size.
+TEXT_FONTSIZE = {"T_Gamelogo": 19.0}
 FONTS = ["wbf1.brfna"]                          # Wii system font (bound by Layout::Load)
 
 # --- TV effect variant --------------------------------------------------------
