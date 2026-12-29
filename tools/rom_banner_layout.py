@@ -415,7 +415,7 @@ NOISE_TEXS = ["Noise0.tpl", "Noise1.tpl", "Noise2.tpl", "Noise3.tpl"]
 EFFECT_ALPHA = 22         # noise overlay strength (0..255)
 GRADIENT_ALPHA = 60
 VIGNETTE_ALPHA = 255      # the PNG carries its own per-pixel alpha
-GRID_ALPHA = 41           # dot-matrix grid overlay (~16%)
+GRID_ALPHA = 20           # dot-matrix grid overlay (~8%; 50% more transparent than 41)
 GRID_CELL = 4             # biggridpatttern is 4x4 (pow2) -> tile at native 4px cells
 GRID_W = 832              # grid pane width: wider than the 608 canvas so that after
                           # the widescreen flag squeezes X (~0.82) it still covers the
@@ -423,7 +423,7 @@ GRID_W = 832              # grid pane width: wider than the 608 canvas so that a
 SHOT_W = 811              # screenshot pane width: 16:9 of the 456px canvas height
                           # (608 x 4/3). Flagged + this width -> fills in 16:9, the
                           # window scissor centre-crops to 4:3 in 4:3 mode
-SHIMMER_ALPHA = 56        # 20% more transparent than 70 (lets the game art read through)
+SHIMMER_ALPHA = 39        # 30% less opaque than 56 (lets the game art read through)
 SHIMMER_AMP = 0.225       # ping-pong travel (texture-heights, +/-)
 SHIMMER_CYCLES = 2        # down-up cycles per period
 SHIMMER_PERIOD = 900      # frames per full ping-pong (speed = 4*CYC*AMP/PERIOD);
