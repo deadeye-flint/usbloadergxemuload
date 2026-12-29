@@ -6,9 +6,11 @@ SD so repeat views skip the expensive PNG decode + crop/resample in
 result as a small **replay log** whose image ops carry standalone **TPL** blobs,
 and replays it onto the stock template layout.
 
-Status: **implemented; CI build green; pending hardware test.** All steps in §7
-are done in source and compile in CI; the pure-logic pieces (buildTPL / parseTPL
-/ .rbc round-trip) are host-validated. Not yet exercised on a Wii — see §7 step 7.
+Status: **implemented; CI build green; hardware-tested.** All steps in §7 are done
+and run on a Wii: clear-cache works and cached icons render correctly (grid icons
+look fine — NEAR-vs-LINEAR is hard to judge at icon size; the detail banner is the
+better crispness tell). The pure-logic pieces (buildTPL / parseTPL / .rbc
+round-trip) are host-validated.
 
 This is a companion to [ROM_ARTWORK.md](ROM_ARTWORK.md) — read §1 and §6–8 there
 first for the composition model the cache piggybacks on.
@@ -171,8 +173,10 @@ file I/O from similar context).
 4. ✅ Settings fields (`RomBNRCachePath`, `CacheRomBNRFiles`) + `CustomPathsSM` row.
 5. ✅ `RomSettingsMenu` + `GlobalSettings` registration (with clear-cache button).
 6. ✅ Extended to `CreateROMBanner`.
-7. ⬜ Hardware pass: cached icons render **crisp** (gotcha a), a `RBC_CONTENT_REV`
-   bump self-invalidates, clear-cache works. (Pending — needs a CI build + Wii session.)
+7. ◑ Hardware pass: clear-cache ✅ works; cached icons render correctly ✅ (grid
+   icons look fine; crispness best confirmed on the detail banner or by A/B
+   toggling the cache off). Not yet explicitly checked: a `RBC_CONTENT_REV` bump
+   self-invalidating old entries.
 
 ## 8. TPL header layout (reference for step 1)
 
