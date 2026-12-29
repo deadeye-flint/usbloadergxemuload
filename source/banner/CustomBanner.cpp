@@ -22,7 +22,88 @@
 
 
 CustomBanner::CustomBanner()
+	: recorder(NULL)
 {
+}
+
+//! Append a TEX op for a texture just set on either layout. data is the GX-tiled
+//! buffer LoadTextureData copied, so we grab exactly GX_GetTexBufferSize bytes
+//! (what the live path uses) and wrap them in a TPL. See docs/ROM_BANNER_CACHE.md.
+void CustomBanner::recordTexture(const char *name, const u8 *data, float width, float height, u8 fmt)
+{
+	if(!recorder || !name || !data)
+		return;
+
+	u32 texelLen = GX_GetTexBufferSize((u16)width, (u16)height, fmt, GX_FALSE, 0);
+	BannerOp op;
+	op.type = BOP_TEX;
+	op.name = name;
+	op.tpl = buildTPL(data, texelLen, (int)width, (int)height, fmt);
+	recorder->push_back(op);
+}
+
+void CustomBanner::recordText(const char *name, const char *text)
+{
+	if(!recorder || !name)
+		return;
+	BannerOp op;
+	op.type = BOP_TEXT;
+	op.name = name;
+	op.text = text ? text : "";
+	recorder->push_back(op);
+}
+
+void CustomBanner::recordVis(const char *name, bool visible)
+{
+	if(!recorder || !name)
+		return;
+	BannerOp op;
+	op.type = BOP_VIS;
+	op.name = name;
+	op.visible = visible;
+	recorder->push_back(op);
+}
+
+//! Replay a recorded op list onto this banner (see SetRecorder). The recorder is
+//! not touched here (it is detached during replay), so these setter calls don't
+//! re-record. TEX ops are parsed back to texels and re-applied through the same
+//! LoadTextureData path as the live composition, so GX_NEAR filtering is kept.
+void CustomBanner::ReplayOps(const BannerOpLog &log, bool icon)
+{
+	for(size_t i = 0; i < log.size(); i++)
+	{
+		const BannerOp &op = log[i];
+		switch(op.type)
+		{
+		case BOP_TEX:
+		{
+			int w = 0, h = 0;
+			u8 fmt = 0;
+			const u8 *texels = NULL;
+			u32 texelLen = 0;
+			if(op.tpl.empty() ||
+			   !parseTPL(&op.tpl[0], (u32)op.tpl.size(), &w, &h, &fmt, &texels, &texelLen))
+				break;
+			if(icon)
+				SetIconTexture(op.name.c_str(), texels, (float)w, (float)h, fmt);
+			else
+				SetBannerTexture(op.name.c_str(), texels, (float)w, (float)h, fmt);
+			break;
+		}
+		case BOP_TEXT:
+			if(icon)
+				SetIconText(op.name.c_str(), op.text.c_str());
+			else
+				SetBannerText(op.name.c_str(), op.text.c_str());
+			break;
+		case BOP_VIS:
+			if(icon)
+				SetIconPaneVisible(op.name.c_str(), op.visible);
+			else
+				SetBannerPaneVisible(op.name.c_str(), op.visible);
+			break;
+		}
+	}
 }
 
 CustomBanner::~CustomBanner()
@@ -38,6 +119,7 @@ void CustomBanner::SetBannerTexture(const char *tex_name, const u8 *data, float 
 	Texture *texture = layout_banner->FindTexture( tex_name );
 	if(texture != NULL && data != NULL) {
 		texture->LoadTextureData(data, width, height, fmt);
+		recordTexture(tex_name, data, width, height, fmt);
 	}
 }
 
@@ -59,6 +141,7 @@ void CustomBanner::SetBannerText(const char *text_name, const char *text)
 
 		tbox->SetText(text_char16);
 		text_list.push_back(text_char16);
+		recordText(text_name, text);
 	}
 }
 
@@ -80,6 +163,7 @@ void CustomBanner::SetIconText(const char *text_name, const char *text)
 
 		tbox->SetText(text_char16);
 		text_list.push_back(text_char16);
+		recordText(text_name, text);
 	}
 }
 
@@ -90,7 +174,10 @@ void CustomBanner::SetIconPaneVisible(const char *pane, bool visible)
 
 	Pane *p = layout_icon->FindPane(pane);
 	if(p)
+	{
 		p->SetVisible(visible);
+		recordVis(pane, visible);
+	}
 }
 
 void CustomBanner::SetIconTexture(const char *tex_name, const u8 *data, float width, float height, u8 fmt)
@@ -101,6 +188,7 @@ void CustomBanner::SetIconTexture(const char *tex_name, const u8 *data, float wi
 	Texture *texture = layout_icon->FindTexture( tex_name );
 	if(texture != NULL && data != NULL) {
 		texture->LoadTextureData(data, width, height, fmt);
+		recordTexture(tex_name, data, width, height, fmt);
 	}
 }
 
@@ -472,5 +560,8 @@ void CustomBanner::SetBannerPaneVisible(const char *pane_name, bool visible)
 {
 	Pane *pane = layout_banner->FindPane(pane_name);
 	if(pane)
+	{
 		pane->SetVisible(visible);
+		recordVis(pane_name, visible);
+	}
 }

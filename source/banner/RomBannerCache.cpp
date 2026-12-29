@@ -71,6 +71,31 @@ std::vector<u8> buildTPL(const u8 *texels, u32 texelLen, int w, int h, u8 fmt,
 	return out;
 }
 
+bool parseTPL(const u8 *tpl, u32 tplLen, int *w, int *h, u8 *fmt,
+              const u8 **texels, u32 *texelLen)
+{
+	if (!tpl || tplLen < TPL_DATA_OFF)
+		return false;
+	if (get_u32(tpl + 0x00) != TPL_MAGIC)
+		return false;
+
+	u32 texOff = get_u32(tpl + 0x0C); // TPL_Texture.texture_offset
+	if (texOff + 0x0C > tplLen)
+		return false;
+	const u8 *th = tpl + texOff; // TPL_Texture_Header
+
+	u32 dataOff = get_u32(th + 0x08);
+	if (dataOff > tplLen)
+		return false;
+
+	if (h) *h = get_u16(th + 0x00);
+	if (w) *w = get_u16(th + 0x02);
+	if (fmt) *fmt = (u8)get_u32(th + 0x04);
+	if (texels) *texels = tpl + dataOff;
+	if (texelLen) *texelLen = tplLen - dataOff;
+	return true;
+}
+
 bool RomBannerCacheSelfTest()
 {
 	const int w = 8, h = 4;
@@ -109,6 +134,15 @@ bool RomBannerCacheSelfTest()
 	CHECK(get_u32(th + 0x10) == RBC_GX_CLAMP, "wrap_t");
 
 	CHECK(memcmp(p + dataOff, texels, texelLen) == 0, "texel payload");
+
+	// And via parseTPL (the path ReplayOps uses).
+	int pw = 0, ph = 0;
+	u8 pfmt = 0;
+	const u8 *ptex = NULL;
+	u32 ptexLen = 0;
+	CHECK(parseTPL(p, (u32)tpl.size(), &pw, &ph, &pfmt, &ptex, &ptexLen), "parseTPL ok");
+	CHECK(pw == w && ph == h && pfmt == fmt, "parseTPL fields");
+	CHECK(ptexLen == texelLen && ptex && memcmp(ptex, texels, texelLen) == 0, "parseTPL texels");
 
 	#undef CHECK
 	rbc_log("RBC selftest: %s (tpl=%u bytes, %dx%d fmt=%d)\n",

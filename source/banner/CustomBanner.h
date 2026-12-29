@@ -19,6 +19,7 @@
 
 #include <vector>
 #include "Banner.h"
+#include "RomBannerCache.h"
 
 class CustomBanner : public Banner
 {
@@ -72,12 +73,31 @@ public:
 	void SetBannerPaneVisible(const char *pane, bool visible);
 	//! Show/hide a pane in the icon layout (used to pick image vs fallback text).
 	void SetIconPaneVisible(const char *pane, bool visible);
+
+	//! ROM banner cache (docs/ROM_BANNER_CACHE.md). While a recorder is attached,
+	//! the six lowest-level setters above append a BannerOp to it (all the higher-
+	//! level PngImage helpers funnel through those, so the recording captures the
+	//! post-resample texels, not PNGs). Pass NULL to stop recording.
+	void SetRecorder(BannerOpLog *log) { recorder = log; }
+	//! Replay a recorded op list onto this banner's icon (icon=true) or banner
+	//! layout. TEX ops go through SetIcon/BannerTexture (preserving GX_NEAR); the
+	//! caller must have LoadIcon/LoadBanner'd the matching template first.
+	void ReplayOps(const BannerOpLog &log, bool icon);
 private:
 	u8 *LoadTextureFromPng(const u8 * img, u32 imgSize, int *width, int *height);
 	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height, bool topLeft = false);
 	u8 *LoadTextureFromPngCropped(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height);
 	u8 *LoadTextureFromPngCroppedNative(const u8 * img, u32 imgSize, int aspectW, int aspectH, int *width, int *height);
 	// text_list now lives in Banner so it swaps with the layouts (see Banner::swap).
+
+	//! Append a BOP_TEX op (TPL-wrapped texels) to the recorder, if attached.
+	void recordTexture(const char *name, const u8 *data, float width, float height, u8 fmt);
+	//! Append a BOP_TEXT / BOP_VIS op to the recorder, if attached.
+	void recordText(const char *name, const char *text);
+	void recordVis(const char *name, bool visible);
+
+	//! When non-NULL, the lowest-level setters append their op here (see SetRecorder).
+	BannerOpLog *recorder;
 };
 
 #endif /*CUSTOM_BANNER_H_*/
