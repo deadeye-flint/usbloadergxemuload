@@ -113,7 +113,7 @@ bool parseTPL(const u8 *tpl, u32 tplLen, int *w, int *h, u8 *fmt,
 }
 
 bool WriteRomBannerCache(const char *path, const BannerOpLog &log,
-                         u8 layout, u8 templateId, u8 romImageType)
+                         u8 layout, u8 templateId, u8 contentRev)
 {
 	if (log.size() > 255)
 		return false; // opCount must fit a byte (ROM icons/banners have ~4-10 ops)
@@ -123,7 +123,7 @@ bool WriteRomBannerCache(const char *path, const BannerOpLog &log,
 	aU16(buf, RBC_VERSION);
 	aU8(buf, layout);
 	aU8(buf, templateId);
-	aU8(buf, romImageType);
+	aU8(buf, contentRev);
 	aU8(buf, (u8)log.size());
 	while (buf.size() < RBC_HEADER_SIZE) // reserved tail
 		buf.push_back(0);
@@ -166,7 +166,7 @@ bool WriteRomBannerCache(const char *path, const BannerOpLog &log,
 }
 
 bool ReadRomBannerCache(const char *path, BannerOpLog &log,
-                        u8 wantLayout, u8 wantTemplateId, u8 wantRomImageType)
+                        u8 wantLayout, u8 wantTemplateId, u8 wantContentRev)
 {
 	log.clear();
 
@@ -193,7 +193,7 @@ bool ReadRomBannerCache(const char *path, BannerOpLog &log,
 	if (get_u16(p + 0x04) != RBC_VERSION)
 		return false;
 	// Header-guard invalidation: any mismatch is a (self-correcting) miss.
-	if (p[0x06] != wantLayout || p[0x07] != wantTemplateId || p[0x08] != wantRomImageType)
+	if (p[0x06] != wantLayout || p[0x07] != wantTemplateId || p[0x08] != wantContentRev)
 		return false;
 	u8 opCount = p[0x09];
 
@@ -320,7 +320,7 @@ bool RomBannerCacheSelfTest(const char *scratchPath)
 			      out[2].visible == false, "rbc VIS op");
 		}
 
-		// A different romImageType must read as a miss (self-correcting staleness).
+		// A different contentRev must read as a miss (self-correcting staleness).
 		BannerOpLog miss;
 		CHECK(!ReadRomBannerCache(scratchPath, miss, RBC_LAYOUT_ICON, RBC_TPL_TV, 0), "rbc guard miss");
 		CHECK(miss.empty(), "rbc guard clears log");

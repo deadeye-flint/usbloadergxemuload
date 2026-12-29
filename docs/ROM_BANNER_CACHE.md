@@ -69,9 +69,12 @@ must be captured in the log, or the hit path would touch disk again.
   `a`–`e` (`RomID.h`), so they never collide with disc IDs.
 - **Header-field guards (keying, not detection):** the file header stores a
   format `version`, the chosen `templateId` (base/tv/dmg from the `effect`
-  family), and `RomImageType`. On read, a mismatch on any → treat as a miss,
-  recompose, overwrite. So a global setting flip (e.g. `RomImageType`)
-  self-corrects without stale icons — cheap, and *not* mtime-sniffing.
+  family), and a `contentRev` constant (`RBC_CONTENT_REV`). On read, a mismatch
+  on any → treat as a miss, recompose, overwrite. Changing a ROM's `effect`
+  rebuilds via `templateId`; bumping `RBC_CONTENT_REV` in a new loader rebuilds
+  every entry after a compose-logic change — cheap, and *not* mtime-sniffing.
+  (`contentRev` replaced an earlier per-ROM art-type preference that no longer
+  exists — the icon now always uses the screenshot folder.)
 - **Art-file edits:** no detection. Stale until the user hits "Clear ROM banner
   cache." (Accepted tradeoff — consistent with how `cache_bnr` behaves.)
 
@@ -83,7 +86,7 @@ Header (16 B):
   u16 version    1
   u8  layout     0=icon, 1=banner
   u8  templateId 0=base, 1=tv, 2=dmg
-  u8  romImageType
+  u8  contentRev RBC_CONTENT_REV
   u8  opCount
   u8  reserved[5]
 Ops[opCount] (each padded to 4 B):
@@ -103,8 +106,8 @@ One file per ROM per layout. Icon ~4–5 ops; banner ~8–10.
 - `std::vector<u8> buildTPL(const u8 *texels, int w, int h, u8 fmt)` — the C++
   port of `png2tpl.py build_tpl` (header only; texels are already GX-tiled, no
   re-tiling). **Step 1.**
-- `bool WriteCache(path, const BannerOpLog&, layout, templateId, romImageType)`
-- `bool ReadCache(path, BannerOpLog&, wantLayout, wantTemplateId, wantRomImageType)`
+- `bool WriteRomBannerCache(path, const BannerOpLog&, layout, templateId, contentRev)`
+- `bool ReadRomBannerCache(path, BannerOpLog&, wantLayout, wantTemplateId, wantContentRev)`
   — false on missing / mismatch / corrupt.
 
 **`BannerOpLog`** — `std::vector<BannerOp>`, `BannerOp = {type, name, bytes/str/flag}`.
@@ -131,7 +134,7 @@ One file per ROM per layout. Icon ~4–5 ops; banner ~8–10.
 the `BannerAsync` worker thread (already off the GUI thread; `WriteCachedBNR` does
 file I/O from similar context).
 
-**`CSettings` (decisions: dedicated toggle; `RomImageType` as header-guard):**
+**`CSettings` (decisions: dedicated toggle; `contentRev` header-guard):**
 - `char RomBNRCachePath[100]` default `"%scache_rom_bnr/"` — mirror `BNRCachePath`
   (ctor / save / load branch).
 - `short CacheRomBNRFiles` default `ON` — mirror `CacheBNRFiles`. Independent of
@@ -154,8 +157,10 @@ file I/O from similar context).
 1. **Icon first, banner later** — same machinery; banner is step 6. Detail-window
    textures are native-res (large files), so prove the icon path first.
 2. **Dedicated `CacheRomBNRFiles` toggle** (not piggybacking `CacheBNRFiles`).
-3. **`RomImageType` as a header-guard** (recompute+overwrite on change), not a
-   filename suffix — one file per ROM, no clutter.
+3. **`contentRev` constant as a header-guard** (recompute+overwrite on change),
+   not a filename suffix — one file per ROM, no clutter. (Originally specced as
+   `RomImageType`, but that preference was removed from the loader; a bump-able
+   content-revision constant serves the same self-invalidation role.)
 
 ## 7. Sequencing
 
@@ -166,8 +171,8 @@ file I/O from similar context).
 4. ✅ Settings fields (`RomBNRCachePath`, `CacheRomBNRFiles`) + `CustomPathsSM` row.
 5. ✅ `RomSettingsMenu` + `GlobalSettings` registration (with clear-cache button).
 6. ✅ Extended to `CreateROMBanner`.
-7. ⬜ Hardware pass: cached icons render **crisp** (gotcha a), `RomImageType` flip
-   self-invalidates, clear-cache works. (Pending — needs a CI build + Wii session.)
+7. ⬜ Hardware pass: cached icons render **crisp** (gotcha a), a `RBC_CONTENT_REV`
+   bump self-invalidates, clear-cache works. (Pending — needs a CI build + Wii session.)
 
 ## 8. TPL header layout (reference for step 1)
 

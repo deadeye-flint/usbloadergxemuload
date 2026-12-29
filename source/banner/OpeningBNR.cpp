@@ -672,14 +672,15 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	newBanner->LoadIcon(Resources::GetFile(bnrFile), Resources::GetFileSize(bnrFile));
 
 	// Cache hit? Replay the stored op log onto the fresh template and skip the
-	// expensive PNG decode/resample below. The RomImageType guard means a changed
-	// art-type preference self-invalidates (docs/ROM_BANNER_CACHE.md §3).
+	// expensive PNG decode/resample below. The templateId + contentRev header
+	// guard rebuilds the entry if the effect family or compose logic changed
+	// (docs/ROM_BANNER_CACHE.md §3).
 	char cachePath[300];
 	bool cacheable = RomBannerCachePath(header, "icon", cachePath, sizeof(cachePath));
 	if (cacheable)
 	{
 		BannerOpLog log;
-		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_ICON, templateId, (u8)Settings.RomImageType))
+		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_ICON, templateId, RBC_CONTENT_REV))
 		{
 			newBanner->ReplayOps(log, true);
 			return newBanner;
@@ -800,7 +801,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	{
 		newBanner->SetRecorder(NULL);
 		CreateSubfolder(Settings.RomBNRCachePath);
-		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_ICON, templateId, (u8)Settings.RomImageType);
+		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_ICON, templateId, RBC_CONTENT_REV);
 	}
 
 	return newBanner;
@@ -972,7 +973,7 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	if (cacheable)
 	{
 		BannerOpLog log;
-		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_BANNER, templateId, (u8)Settings.RomImageType))
+		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV))
 		{
 			banner->ReplayOps(log, false);
 			return banner;
@@ -1135,7 +1136,7 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	{
 		banner->SetRecorder(NULL);
 		CreateSubfolder(Settings.RomBNRCachePath);
-		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_BANNER, templateId, (u8)Settings.RomImageType);
+		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV);
 	}
 
 	return banner;
