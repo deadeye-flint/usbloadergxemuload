@@ -424,10 +424,16 @@ SHOT_W = 811              # screenshot pane width: 16:9 of the 456px canvas heig
                           # (608 x 4/3). Flagged + this width -> fills in 16:9, the
                           # window scissor centre-crops to 4:3 in 4:3 mode
 SHIMMER_ALPHA = 39        # 30% less opaque than 56 (lets the game art read through)
-SHIMMER_AMP = 0.225       # ping-pong travel (texture-heights, +/-)
-SHIMMER_CYCLES = 2        # down-up cycles per period
+SHIMMER_AMP = 0.15        # ping-pong travel (texture-heights, +/-)
+SHIMMER_CYCLES = 3        # down-up cycles per period. 3 (not 2) so the half-period is
+                          # 150 and the Start set's last frame (SHOT_PAN_END=300 = 2 half-
+                          # periods) lands on a -AMP trough with zero velocity -- exactly
+                          # the Loop set's frame-0 value, so the Start->Loop handoff is
+                          # seamless (no shimmer jump when the screenshot pan ends). Speed
+                          # is kept identical to the old CYCLES=2 by holding CYC*AMP=0.45
+                          # (AMP dropped 0.225->0.15); the travel is slightly subtler.
 SHIMMER_PERIOD = 900      # frames per full ping-pong (speed = 4*CYC*AMP/PERIOD);
-                          # 900 = 1/3 the original 300-frame speed, same travel
+                          # 900 = 1/3 the original 300-frame speed
 NOISE_STEP = 4            # swap the noise frame every N frames
 NOISE_SEED = 0xC0FFEE
 NOISE_TILE = (3.0, 2.0)   # noise tiling: 3x horizontal, 2x vertical (finer grain)
