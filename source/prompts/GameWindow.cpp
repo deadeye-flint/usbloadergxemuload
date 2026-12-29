@@ -761,8 +761,17 @@ void GameWindow::BootGame(struct discHdr *header)
 	// IOS/cheat/NAND handling below applies.
 	if (header->type == TYPE_GAME_ROM)
 	{
+		// Count the play before launching; BootROM does not return on success
+		// (it boots straight into the emulator). Roll back only if it fails.
+		GameStatistics.SetPlayCount(header->id, GameStatistics.GetPlayCount(header->id) + 1);
+		GameStatistics.Save();
+
 		if (BootROM(header) < 0)
+		{
+			GameStatistics.SetPlayCount(header->id, GameStatistics.GetPlayCount(header->id) - 1);
+			GameStatistics.Save();
 			WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check roms.conf and that the emulator DOL exists."), tr("OK"));
+		}
 		return;
 	}
 
