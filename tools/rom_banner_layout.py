@@ -468,9 +468,10 @@ def _clean_banner_brlyt(b, variant="base"):
     #  - leftmost star (SINGLE_LINEA) left border = screen-x 24; the banner projection
     #    magnifies canvas[-304,+304]->screen[0,640] (x1.0526), so screen-x 24 = canvas_x
     #    24/1.0526 - 304 ~= -281  -> translate.x (= left edge with left origin) = -281.
-    #  - TOP = PEGI top. The rating row now sits in the N_RateGroup group at ty -71
-    #    (old -63, nudged down 8), so PEGI top = -71 + 60/2 = -41; the 28-tall studio
-    #    pane's centre-origin y = -41 - 28/2 = -55. Moves in lockstep with the row.
+    #  - TOP = PEGI top. The rating row sits in the N_RateGroup group at ty -70 (old -63
+    #    nudged down 7), so PEGI top = -70 + 60/2 = -40; the 31-tall studio pane (3px
+    #    taller than before, growing downward) has centre-origin y = -40 - 31/2 = -55.5.
+    #    Top stays locked to the PEGI top; moves in lockstep with the row.
     LO = 3
     content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
@@ -481,13 +482,13 @@ def _clean_banner_brlyt(b, variant="base"):
         b.clone_pane("T_name", "P_CoverText", translate=(-154, 108, 0),
                      size=(180, 180), scale=(1.0, 1.0), visible=False,
                      font_size=22.0, text_height=180.0, widescreen=True),
-        img("P_Studio",     "Studio.tpl",     (-281, -55, 0),  (130, 28), origin=LO),
+        img("P_Studio",     "Studio.tpl",     (-281, -55.5, 0),  (130, 31), origin=LO),
         # Twin text pane over the studio logo: the publisher name as text when no
         # baked logo matches. Hidden by default; CreateROMBanner shows exactly one
         # of P_Studio / P_StudioText (mirrors the P_Cover / P_CoverText pair).
-        b.clone_pane("T_name", "P_StudioText", translate=(-281, -55, 0),
-                     size=(130, 28), scale=(1.0, 1.0), visible=False,
-                     font_size=16.0, text_height=28.0, widescreen=True, origin=LO),
+        b.clone_pane("T_name", "P_StudioText", translate=(-281, -55.5, 0),
+                     size=(130, 31), scale=(1.0, 1.0), visible=False,
+                     font_size=16.0, text_height=31.0, widescreen=True, origin=LO),
         # 70% opaque so the emulator logo reads as a subtle watermark over the effect.
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625), alpha=179),
     ]
@@ -499,9 +500,9 @@ def _clean_banner_brlyt(b, variant="base"):
     # its own centre, so the differing widths opened unequal gaps). Mirrors the stock N_PF
     # group. The group is anchored at the cluster's RIGHT edge (T.x=278 = system-icon right
     # edge, centre-origin canvas), so the x0.82 shrink pulls the row leftward from a fixed
-    # right edge. T.y=-71 = the old -63 row centre nudged DOWN 8. Children keep centre origin;
+    # right edge. T.y=-70 = the old -63 row centre nudged DOWN 7. Children keep centre origin;
     # their translates are RELATIVE to T (child_abs - T), e.g. P_Rating centre 157 -> -121.
-    rg_group = b.build_pan("N_RateGroup", (278, -71, 0), (146, 62), origin=4, widescreen=True)
+    rg_group = b.build_pan("N_RateGroup", (278, -70, 0), (146, 62), origin=4, widescreen=True)
     rg_children = [
         b.build_solid_rect("P_PlayersBG",  (-81, 0, 0),  (18, 62),  (0, 0, 0, 255)),
         img("P_Players",    "Players.tpl",    (-81, 0, 0),   (16, 60), ws=False),
