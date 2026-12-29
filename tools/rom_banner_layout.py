@@ -162,6 +162,35 @@ class Brlyt:
         self.sections.insert(pae if on_top else pas + 1,
                              self.build_solid_rect(name, translate, size, rgba, **kw))
 
+    @staticmethod
+    def build_pan(name, translate, size, origin=4, widescreen=False, alpha=255):
+        """Return a null pan1 group pane (Pane::Header only, draws nothing). Wrap its
+        children between pas1/pae1 sections (see child_group). A widescreen pan1 scales
+        its whole subtree once about its translate point -- Pane::Render passes
+        widescreen=false to the children -- so group members must NOT carry the flag."""
+        tx, ty = translate[0], translate[1]
+        tz = translate[2] if len(translate) > 2 else 0.0
+        d = bytearray(0x4C)                               # Pane::Header
+        struct.pack_into(">II", d, 0, 0x70616E31, 0x4C)   # 'pan1', size
+        d[8] = 0x01 | (0x04 if widescreen else 0)          # visible (+widescreen)
+        d[9] = origin
+        d[10] = alpha
+        nm = name.encode("ascii")[:16]
+        d[12:12 + len(nm)] = nm
+        struct.pack_into(">fff", d, 0x24, tx, ty, tz)      # translate
+        struct.pack_into(">fff", d, 0x30, 0.0, 0.0, 0.0)   # rotate
+        struct.pack_into(">ff", d, 0x3C, 1.0, 1.0)         # scale
+        struct.pack_into(">ff", d, 0x44, float(size[0]), float(size[1]))  # w,h
+        return Section(b"pan1", d)
+
+    @staticmethod
+    def child_group(group_pane, children):
+        """[group_pane, pas1, *children, pae1] -- a parent pane followed by its bracketed
+        child subtree, in section order (the brlyt hierarchy is pure pas1/pae1 nesting)."""
+        pas = Section(b"pas1", struct.pack(">II", 0x70617331, 8))
+        pae = Section(b"pae1", struct.pack(">II", 0x70616531, 8))
+        return [group_pane, pas] + list(children) + [pae]
+
     # -- building a clean layout from the template ------------------------------
     # We reuse the stock template (keeps lyt1 canvas, fonts, the texture-less
     # T_color/T_name materials) but strip its pane tree and rebuild it flat under
@@ -426,9 +455,9 @@ def _clean_banner_brlyt(b, variant="base"):
     # screenshot is authored 16:9 (SHOT_W x 456) so the flag fills the screen in 16:9
     # while the BannerWindow scissor centre-crops it to 4:3 in 4:3 mode (Nintendo
     # channel behaviour). Effects stay unflagged (fine to stretch).
-    img = lambda name, src_tex, T, size, origin=None, alpha=None: b.clone_pane(
+    img = lambda name, src_tex, T, size, origin=None, alpha=None, ws=True: b.clone_pane(
         "HBPic", name, translate=T, size=size, scale=(1.0, 1.0),
-        material=mat[src_tex], vertex_white=True, widescreen=True, origin=origin,
+        material=mat[src_tex], vertex_white=True, widescreen=ws, origin=origin,
         alpha=alpha)
     screenshot = img("P_Screenshot", "Screenshot.tpl", (0, 0, 0), (SHOT_W, 456))
     # Content that sits UNDER the TV effect (so it reads as part of the "screen").
@@ -439,9 +468,9 @@ def _clean_banner_brlyt(b, variant="base"):
     #  - leftmost star (SINGLE_LINEA) left border = screen-x 24; the banner projection
     #    magnifies canvas[-304,+304]->screen[0,640] (x1.0526), so screen-x 24 = canvas_x
     #    24/1.0526 - 304 ~= -281  -> translate.x (= left edge with left origin) = -281.
-    #  - TOP = PEGI top = P_Rating ty(-63) + 60/2 = -33 (same banner projection, exact);
-    #    the 28-tall pane then sits just above the stars. translate.y = top - 28/2 = -47.
-    #    (The exact vertical is tuned on HW together with the rating row -- see ui[].)
+    #  - TOP = PEGI top. The rating row now sits in the N_RateGroup group at ty -71
+    #    (old -63, nudged down 8), so PEGI top = -71 + 60/2 = -41; the 28-tall studio
+    #    pane's centre-origin y = -41 - 28/2 = -55. Moves in lockstep with the row.
     LO = 3
     content = [
         img("P_Cover",      "Cover.tpl",      (-154, 108, 0),  (180, 180)),
@@ -452,35 +481,39 @@ def _clean_banner_brlyt(b, variant="base"):
         b.clone_pane("T_name", "P_CoverText", translate=(-154, 108, 0),
                      size=(180, 180), scale=(1.0, 1.0), visible=False,
                      font_size=22.0, text_height=180.0, widescreen=True),
-        img("P_Studio",     "Studio.tpl",     (-281, -47, 0),  (130, 28), origin=LO),
+        img("P_Studio",     "Studio.tpl",     (-281, -55, 0),  (130, 28), origin=LO),
         # Twin text pane over the studio logo: the publisher name as text when no
         # baked logo matches. Hidden by default; CreateROMBanner shows exactly one
         # of P_Studio / P_StudioText (mirrors the P_Cover / P_CoverText pair).
-        b.clone_pane("T_name", "P_StudioText", translate=(-281, -47, 0),
+        b.clone_pane("T_name", "P_StudioText", translate=(-281, -55, 0),
                      size=(130, 28), scale=(1.0, 1.0), visible=False,
                      font_size=16.0, text_height=28.0, widescreen=True, origin=LO),
         # 70% opaque so the emulator logo reads as a subtle watermark over the effect.
         img("P_EmuLogo",    "EmuLogo.tpl",    (213.5, 190.2, 0), (95, 35.625), alpha=179),
     ]
-    # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. They use
-    # CENTRE origin (the default): under the 16:9 FLAG_WIDESCREEN squeeze each pane scales
-    # about its own CENTRE, so the centres stay put and the centre-to-centre spacing is
-    # identical in 4:3 and 16:9. (Right origin -- tried earlier -- made the squeeze move
-    # each centre inward by 0.18*width, so the gaps drifted apart in 16:9 by a per-width
-    # amount.) translate = centre point; tx = X + W/2 - 304, ty = 228 - (Y + H/2).
-    # Vertically the row sits at ty -63 (a bottom-align nudge to -80 overshot -- the stars
-    # are in the GUI projection, not the banner's, so the exact offset is tuned on HW).
-    ui = [
-        b.build_solid_rect("P_PlayersBG",  (197, -63, 0),  (18, 62),  (0, 0, 0, 255), widescreen=True),
-        img("P_Players",    "Players.tpl",    (197, -63, 0),   (16, 60)),
-        img("P_Rating",     "Rating.tpl",     (157, -63, 0),   (48, 60)),
-        b.build_solid_rect("P_RateLabelBg", (156, -87.5, 0), (46, 13), (0, 0, 0, 255), widescreen=True),
-        b.clone_pane("T_name", "P_RateLabel", translate=(156, -87.5, 0),
+    # Rating/players/system-icon stay ON TOP of the effect so they stay crisp. They live in
+    # a widescreen GROUP pane (N_RateGroup, flags 0x05) with the children UNFLAGGED: in 16:9
+    # Pane::Render scales the group's whole subtree ONCE (x0.82 about the group's translate
+    # point) and passes widescreen=false to the children, so every internal gap scales by the
+    # same factor -> spacing identical in 4:3 and 16:9 (per-pane flags scaled each badge about
+    # its own centre, so the differing widths opened unequal gaps). Mirrors the stock N_PF
+    # group. The group is anchored at the cluster's RIGHT edge (T.x=278 = system-icon right
+    # edge, centre-origin canvas), so the x0.82 shrink pulls the row leftward from a fixed
+    # right edge. T.y=-71 = the old -63 row centre nudged DOWN 8. Children keep centre origin;
+    # their translates are RELATIVE to T (child_abs - T), e.g. P_Rating centre 157 -> -121.
+    rg_group = b.build_pan("N_RateGroup", (278, -71, 0), (146, 62), origin=4, widescreen=True)
+    rg_children = [
+        b.build_solid_rect("P_PlayersBG",  (-81, 0, 0),  (18, 62),  (0, 0, 0, 255)),
+        img("P_Players",    "Players.tpl",    (-81, 0, 0),   (16, 60), ws=False),
+        img("P_Rating",     "Rating.tpl",     (-121, 0, 0),  (48, 60), ws=False),
+        b.build_solid_rect("P_RateLabelBg", (-122, -24.5, 0), (46, 13), (0, 0, 0, 255)),
+        b.clone_pane("T_name", "P_RateLabel", translate=(-122, -24.5, 0),
                      size=(46, 13), scale=(1.0, 1.0),
-                     font_size=11.0, text_height=13.0, widescreen=True),
-        b.build_solid_rect("P_SystemIconBG", (246, -63, 0), (64, 64), (0, 0, 0, 102), widescreen=True),
-        img("P_SystemIcon", "SystemIcon.tpl", (246, -63, 0), (64, 64)),
+                     font_size=11.0, text_height=13.0),
+        b.build_solid_rect("P_SystemIconBG", (-32, 0, 0), (64, 64), (0, 0, 0, 102)),
+        img("P_SystemIcon", "SystemIcon.tpl", (-32, 0, 0), (64, 64), ws=False),
     ]
+    ui = b.child_group(rg_group, rg_children)
     # 3) effect layers (above cover/emu, below the rating UI) for an effect variant.
     #    Material names match the RLTP/RLTS animator names (see _effect_anims).
     effect = []
