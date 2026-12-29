@@ -415,7 +415,7 @@ NOISE_TEXS = ["Noise0.tpl", "Noise1.tpl", "Noise2.tpl", "Noise3.tpl"]
 EFFECT_ALPHA = 22         # noise overlay strength (0..255)
 GRADIENT_ALPHA = 60
 VIGNETTE_ALPHA = 255      # the PNG carries its own per-pixel alpha
-GRID_ALPHA = 20           # dot-matrix grid overlay (~8%; 50% more transparent than 41)
+GRID_ALPHA = 14           # dot-matrix grid overlay (~5.5%; reduced a further 30% from 20)
 GRID_CELL = 4             # biggridpatttern is 4x4 (pow2) -> tile at native 4px cells
 GRID_W = 832              # grid pane width: wider than the 608 canvas so that after
                           # the widescreen flag squeezes X (~0.82) it still covers the
@@ -473,7 +473,8 @@ def _clean_banner_brlyt(b, variant="base"):
     # aligned with the LEFTMOST favorite star and its top with the PEGI logo top:
     #  - leftmost star (SINGLE_LINEA) left border = screen-x 24; the banner projection
     #    magnifies canvas[-304,+304]->screen[0,640] (x1.0526), so screen-x 24 = canvas_x
-    #    24/1.0526 - 304 ~= -281  -> translate.x (= left edge with left origin) = -281.
+    #    24/1.0526 - 304 ~= -281; nudged a further 3px left (screen-x 21) -> canvas_x
+    #    ~= -284 -> translate.x (= left edge with left origin) = -284.
     #  - TOP = PEGI top. The rating row sits in the N_RateGroup group at ty -70 (old -63
     #    nudged down 7), so PEGI top = -70 + 60/2 = -40; the 31-tall studio pane (3px
     #    taller than before, growing downward) has centre-origin y = -40 - 31/2 = -55.5.
@@ -488,11 +489,11 @@ def _clean_banner_brlyt(b, variant="base"):
         b.clone_pane("T_name", "P_CoverText", translate=(-154, 108, 0),
                      size=(180, 180), scale=(1.0, 1.0), visible=False,
                      font_size=22.0, text_height=180.0, widescreen=True),
-        img("P_Studio",     "Studio.tpl",     (-281, -55.5, 0),  (130, 31), origin=LO),
+        img("P_Studio",     "Studio.tpl",     (-284, -55.5, 0),  (130, 31), origin=LO),
         # Twin text pane over the studio logo: the publisher name as text when no
         # baked logo matches. Hidden by default; CreateROMBanner shows exactly one
         # of P_Studio / P_StudioText (mirrors the P_Cover / P_CoverText pair).
-        b.clone_pane("T_name", "P_StudioText", translate=(-281, -55.5, 0),
+        b.clone_pane("T_name", "P_StudioText", translate=(-284, -55.5, 0),
                      size=(130, 31), scale=(1.0, 1.0), visible=False,
                      font_size=16.0, text_height=31.0, widescreen=True, origin=LO),
         # 70% opaque so the emulator logo reads as a subtle watermark over the effect.
