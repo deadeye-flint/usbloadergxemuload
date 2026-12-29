@@ -390,7 +390,7 @@ whole-database downloads that never iterate per game id:
 | `StartUpProcess.cpp` | `RomConfig.Load("{ConfigPath}roms.conf")` at startup (fixed path) | ✅ done |
 | `usbloader/GetMissingGameFiles.cpp` | skip `TYPE_GAME_ROM` so ROM ids aren't queued for GameTDB cover/disc/banner downloads (§9) | ✅ done |
 | `settings/CSettings.h/cpp` | configurable `ROMsConfigPath` + settings-menu UI | ⬜ pending (end goal) |
-| `banner/RomBannerCache.{h,cpp}` + `CustomBanner`/`OpeningBNR` hooks + `RomSettingsMenu` + `CSettings`/`CustomPathsSM`/`GlobalSettings` | **new** — TPL replay-log cache for composed ROM icons/banners under `RomBNRCachePath`, toggle `CacheRomBNRFiles`, clear-cache button in new ROM Settings menu; see [ROM_BANNER_CACHE.md](ROM_BANNER_CACHE.md) | ✅ implemented (pending CI build + hardware test) |
+| `banner/RomBannerCache.{h,cpp}` + `CustomBanner`/`OpeningBNR` hooks + `RomSettingsMenu` + `CSettings`/`CustomPathsSM`/`GlobalSettings` | **new** — TPL replay-log cache for composed ROM icons/banners under `RomBNRCachePath`, toggle `CacheRomBNRFiles`, clear-cache button in new ROM Settings menu; see [ROM_BANNER_CACHE.md](ROM_BANNER_CACHE.md) | ✅ implemented, CI build green (pending hardware test) |
 | `Makefile` | `source/settings`, `source/usbloader`, `source/homebrewboot` already in `SOURCES`; new `.cpp` files auto-compiled via `wildcard`, no edit needed | ✅ n/a |
 
 Example config committed at `docs/roms.conf.example`.

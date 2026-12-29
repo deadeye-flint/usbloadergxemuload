@@ -6,9 +6,9 @@ SD so repeat views skip the expensive PNG decode + crop/resample in
 result as a small **replay log** whose image ops carry standalone **TPL** blobs,
 and replays it onto the stock template layout.
 
-Status: **implemented; pending CI build + hardware test.** All steps in §7 are
-done in source; the pure-logic pieces (buildTPL / parseTPL / .rbc round-trip) are
-host-validated, but the device wiring has not yet been compiled or run on a Wii.
+Status: **implemented; CI build green; pending hardware test.** All steps in §7
+are done in source and compile in CI; the pure-logic pieces (buildTPL / parseTPL
+/ .rbc round-trip) are host-validated. Not yet exercised on a Wii — see §7 step 7.
 
 This is a companion to [ROM_ARTWORK.md](ROM_ARTWORK.md) — read §1 and §6–8 there
 first for the composition model the cache piggybacks on.
