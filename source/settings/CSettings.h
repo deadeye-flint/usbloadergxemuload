@@ -85,6 +85,7 @@ class CSettings
 		char NandEmuPath[50];
 		char NandEmuChanPath[50];
 		char BNRCachePath[100];
+		char RomBNRCachePath[100];
 		char GameHeaderCachePath[100];
 		char GameCubePath[100];
 		char GameCubeSDPath[100];
@@ -199,6 +200,7 @@ class CSettings
 		short TooltipDelay;
 		short GameWindowMode;
 		short CacheBNRFiles;
+		short CacheRomBNRFiles;
 		short BannerAnimStart;
 		float BannerGridSpeed;
 		short BannerZoomDuration;

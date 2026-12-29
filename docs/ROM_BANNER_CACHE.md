@@ -6,8 +6,9 @@ SD so repeat views skip the expensive PNG decode + crop/resample in
 result as a small **replay log** whose image ops carry standalone **TPL** blobs,
 and replays it onto the stock template layout.
 
-Status: **in progress.** Step 1 (the `buildTPL` port + round-trip self-test) is
-the first slice. See §7 for sequencing.
+Status: **implemented; pending CI build + hardware test.** All steps in §7 are
+done in source; the pure-logic pieces (buildTPL / parseTPL / .rbc round-trip) are
+host-validated, but the device wiring has not yet been compiled or run on a Wii.
 
 This is a companion to [ROM_ARTWORK.md](ROM_ARTWORK.md) — read §1 and §6–8 there
 first for the composition model the cache piggybacks on.
@@ -158,15 +159,15 @@ file I/O from similar context).
 
 ## 7. Sequencing
 
-1. **`buildTPL` port + round-trip self-test** (write TPL → parse header →
-   `LoadTextureData`) — smallest, retires the only real format risk. ← *current*
-2. `BannerOpLog` + `CustomBanner` recorder/replay.
-3. `RomBannerCache` read/write + wire into `CreateROMIcon` behind `CacheRomBNRFiles`.
-4. Settings fields + `CustomPathsSM` row.
-5. `RomSettingsMenu` + `GlobalSettings` registration.
-6. Extend to `CreateROMBanner`.
-7. Hardware pass: cached icons render **crisp** (gotcha a), `RomImageType` flip
-   self-invalidates, clear-cache works.
+1. ✅ **`buildTPL` port + round-trip self-test** (host-validated, byte-identical
+   to `tools/png2tpl.py`).
+2. ✅ `BannerOpLog` + `CustomBanner` recorder/replay.
+3. ✅ `RomBannerCache` read/write + wired into `CreateROMIcon` behind `CacheRomBNRFiles`.
+4. ✅ Settings fields (`RomBNRCachePath`, `CacheRomBNRFiles`) + `CustomPathsSM` row.
+5. ✅ `RomSettingsMenu` + `GlobalSettings` registration (with clear-cache button).
+6. ✅ Extended to `CreateROMBanner`.
+7. ⬜ Hardware pass: cached icons render **crisp** (gotcha a), `RomImageType` flip
+   self-invalidates, clear-cache works. (Pending — needs a CI build + Wii session.)
 
 ## 8. TPL header layout (reference for step 1)
 

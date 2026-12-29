@@ -47,6 +47,7 @@ distribution.
 #include "FileOperations/fileops.h"
 #include "wstring.hpp"
 #include "OpeningBNR.hpp"
+#include "RomBannerCache.h"
 #include "gecko.h"
 #include "memory/mem2.h"
 
@@ -628,29 +629,67 @@ static std::string WrapBannerTitle(const char *title)
 	return out;
 }
 
+// Pick the ROM icon/banner template by the system's effect family (roms.conf
+// `effect`). The base and every family share the same pane names, so the rest of
+// composition is identical. Returns the resource filename and sets *templateId to
+// the matching RBC_TPL_* (so the cache knows which template an entry was built
+// against). Falls back to the clean base template when the variant is not
+// embedded in this build -- and *templateId reflects the template actually used.
+static const char *PickRomTemplate(const RomSystem *sys, u8 *templateId)
+{
+	*templateId = RBC_TPL_BASE;
+	if (sys && sys->effect[0])
+	{
+		const char *variant = NULL;
+		u8 vid = RBC_TPL_BASE;
+		if (strcasecmp(sys->effect, "tv") == 0) { variant = "rom_banner_tv.bnr"; vid = RBC_TPL_TV; }
+		else if (strcasecmp(sys->effect, "dmg") == 0) { variant = "rom_banner_dmg.bnr"; vid = RBC_TPL_DMG; }
+		if (variant && Resources::GetFileSize(variant) > 0) { *templateId = vid; return variant; }
+	}
+	return "rom_banner.bnr";
+}
+
+// Build the .rbc cache path for a ROM icon/banner: <RomBNRCachePath><id6>.<lay>.rbc.
+// Returns false if caching is off or the header has no id (then the caller skips
+// the cache entirely and just composes).
+static bool RomBannerCachePath(const discHdr *header, const char *layExt, char *out, size_t outSize)
+{
+	if (!Settings.CacheRomBNRFiles || !header || !header->id[0])
+		return false;
+	snprintf(out, outSize, "%s%.6s.%s.rbc", Settings.RomBNRCachePath, (const char *)header->id, layExt);
+	return true;
+}
+
 CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 {
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
 	const RomArtFolders *art = sys ? &GetRomArtFolders(sys) : NULL;
 
-	// Pick the channel-icon template by the system's effect family (roms.conf
-	// `effect = tv`). The base and every family share the same pane names, so the
-	// rest of CreateROMIcon is identical. Fall back to the base if the variant is
-	// not embedded in this build.
-	const char *bnrFile = "rom_banner.bnr";
-	if (sys && sys->effect[0])
-	{
-		const char *variant = NULL;
-		if (strcasecmp(sys->effect, "tv") == 0)
-			variant = "rom_banner_tv.bnr";
-		else if (strcasecmp(sys->effect, "dmg") == 0)
-			variant = "rom_banner_dmg.bnr";
-		if (variant && Resources::GetFileSize(variant) > 0)
-			bnrFile = variant;
-	}
+	u8 templateId;
+	const char *bnrFile = PickRomTemplate(sys, &templateId);
 
 	CustomBanner *newBanner = new CustomBanner;
 	newBanner->LoadIcon(Resources::GetFile(bnrFile), Resources::GetFileSize(bnrFile));
+
+	// Cache hit? Replay the stored op log onto the fresh template and skip the
+	// expensive PNG decode/resample below. The RomImageType guard means a changed
+	// art-type preference self-invalidates (docs/ROM_BANNER_CACHE.md §3).
+	char cachePath[300];
+	bool cacheable = RomBannerCachePath(header, "icon", cachePath, sizeof(cachePath));
+	if (cacheable)
+	{
+		BannerOpLog log;
+		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_ICON, templateId, (u8)Settings.RomImageType))
+		{
+			newBanner->ReplayOps(log, true);
+			return newBanner;
+		}
+	}
+
+	// Miss: record the composition so it can be cached at the end.
+	BannerOpLog rec;
+	if (cacheable)
+		newBanner->SetRecorder(&rec);
 
 	// Ultimate fallback image for the screenshot/title layers.
 	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");
@@ -756,6 +795,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	// over time (and never recover on a mode switch, since the log keeps growing) and
 	// contended with the artwork PNG reads on the same card. The dbg* strings are
 	// still filled above so this can be re-enabled briefly for artwork debugging.
+
+	if (cacheable)
+	{
+		newBanner->SetRecorder(NULL);
+		CreateSubfolder(Settings.RomBNRCachePath);
+		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_ICON, templateId, (u8)Settings.RomImageType);
+	}
 
 	return newBanner;
 }
@@ -914,23 +960,28 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
 	const RomArtFolders *art = sys ? &GetRomArtFolders(sys) : NULL;
 
-	// Pick the banner template by the system's effect family (roms.conf `effect`).
-	// Only variants whose BANNER member has been composed are mapped here; anything
-	// else falls back to the clean base banner.
-	const char *bnrFile = "rom_banner.bnr";
-	if (sys && sys->effect[0])
-	{
-		const char *variant = NULL;
-		if (strcasecmp(sys->effect, "tv") == 0)
-			variant = "rom_banner_tv.bnr";
-		else if (strcasecmp(sys->effect, "dmg") == 0)
-			variant = "rom_banner_dmg.bnr";
-		if (variant && Resources::GetFileSize(variant) > 0)
-			bnrFile = variant;
-	}
+	u8 templateId;
+	const char *bnrFile = PickRomTemplate(sys, &templateId);
 
 	CustomBanner *banner = new CustomBanner;
 	banner->LoadBanner(Resources::GetFile(bnrFile), Resources::GetFileSize(bnrFile));
+
+	// Cache hit? Replay onto the fresh template (same design as CreateROMIcon).
+	char cachePath[300];
+	bool cacheable = RomBannerCachePath(header, "banner", cachePath, sizeof(cachePath));
+	if (cacheable)
+	{
+		BannerOpLog log;
+		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_BANNER, templateId, (u8)Settings.RomImageType))
+		{
+			banner->ReplayOps(log, false);
+			return banner;
+		}
+	}
+
+	BannerOpLog rec;
+	if (cacheable)
+		banner->SetRecorder(&rec);
 
 	const u8 *deflt = Resources::GetFile("channel_rom_default_screen.png");
 	u32 defltSize = Resources::GetFileSize("channel_rom_default_screen.png");
@@ -1078,6 +1129,13 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	{
 		banner->SetBannerPaneVisible("P_SystemIcon", false);
 		banner->SetBannerPaneVisible("P_SystemIconBG", false);
+	}
+
+	if (cacheable)
+	{
+		banner->SetRecorder(NULL);
+		CreateSubfolder(Settings.RomBNRCachePath);
+		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_BANNER, templateId, (u8)Settings.RomImageType);
 	}
 
 	return banner;

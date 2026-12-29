@@ -62,6 +62,7 @@ void CSettings::SetDefault()
 	snprintf(titlestxt_path, sizeof(titlestxt_path), "%s", ConfigPath);
 	snprintf(languagefiles_path, sizeof(languagefiles_path), "%slanguage/", ConfigPath);
 	snprintf(BNRCachePath, sizeof(BNRCachePath), "%scache_bnr/", ConfigPath);
+	snprintf(RomBNRCachePath, sizeof(RomBNRCachePath), "%scache_rom_bnr/", ConfigPath);
 	snprintf(GameHeaderCachePath, sizeof(GameHeaderCachePath), "%scache/", ConfigPath);
 	snprintf(homebrewapps_path, sizeof(homebrewapps_path), "%s/apps/", BootDevice);
 	snprintf(Cheatcodespath, sizeof(Cheatcodespath), "%s/codes/", BootDevice);
@@ -193,6 +194,7 @@ void CSettings::SetDefault()
 	TooltipDelay = 800; // ms
 	GameWindowMode = GAMEWINDOW_BANNER;
 	CacheBNRFiles = ON;
+	CacheRomBNRFiles = ON;
 	BannerAnimStart = BANNER_START_ON_ZOOM;
 	BannerGridSpeed = 25.6f; // pixel/frames
 	BannerZoomDuration = 30; // frames
@@ -384,6 +386,7 @@ bool CSettings::Save()
 	fprintf(file, "gameDisplay = %d\n", gameDisplay);
 	fprintf(file, "homebrewapps_path = %s\n", homebrewapps_path);
 	fprintf(file, "BNRCachePath = %s\n", BNRCachePath);
+	fprintf(file, "RomBNRCachePath = %s\n", RomBNRCachePath);
 	fprintf(file, "GameHeaderCachePath = %s\n", GameHeaderCachePath);
 	fprintf(file, "Cheatcodespath = %s\n", Cheatcodespath);
 	fprintf(file, "BcaCodepath = %s\n", BcaCodepath);
@@ -474,6 +477,7 @@ bool CSettings::Save()
 	fprintf(file, "TooltipDelay = %d\n", TooltipDelay);
 	fprintf(file, "GameWindowMode = %d\n", GameWindowMode);
 	fprintf(file, "CacheBNRFiles = %d\n", CacheBNRFiles);
+	fprintf(file, "CacheRomBNRFiles = %d\n", CacheRomBNRFiles);
 	fprintf(file, "BannerAnimStart = %d\n", BannerAnimStart);
 	fprintf(file, "BannerGridSpeed = %g\n", BannerGridSpeed);
 	fprintf(file, "BannerZoomDuration = %d\n", BannerZoomDuration);
@@ -981,6 +985,10 @@ bool CSettings::SetSetting(char *name, char *value)
 	{
 		CacheBNRFiles = atoi(value);
 	}
+	else if(strcmp(name, "CacheRomBNRFiles") == 0)
+	{
+		CacheRomBNRFiles = atoi(value);
+	}
 	else if (strcmp(name, "InstallPartitions") == 0)
 	{
 		InstallPartitions = strtoul(value, 0, 16);
@@ -1344,6 +1352,11 @@ bool CSettings::SetSetting(char *name, char *value)
 	else if (strcmp(name, "BNRCachePath") == 0)
 	{
 		strlcpy(BNRCachePath, value, sizeof(BNRCachePath));
+		return true;
+	}
+	else if (strcmp(name, "RomBNRCachePath") == 0)
+	{
+		strlcpy(RomBNRCachePath, value, sizeof(RomBNRCachePath));
 		return true;
 	}
 	else if (strcmp(name, "GameHeaderCachePath") == 0)

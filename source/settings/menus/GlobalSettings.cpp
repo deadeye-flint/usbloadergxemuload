@@ -34,6 +34,7 @@
 #include "FeatureSettingsMenu.hpp"
 #include "HardDriveSM.hpp"
 #include "BannerSettingsMenu.hpp"
+#include "RomSettingsMenu.hpp"
 #include "UpdateSM.hpp"
 #include "SoundOperations/MusicPlayer.h"
 
@@ -77,6 +78,7 @@ void GlobalSettings::SetupMainButtons()
 	SetMainButton(pos++, tr( "Hard Drive Settings" ), MainButtonImgData, MainButtonImgOverData);
 	SetMainButton(pos++, tr( "Miscellaneous Settings" ), MainButtonImgData, MainButtonImgOverData);
 	SetMainButton(pos++, tr( "Banner Settings" ), MainButtonImgData, MainButtonImgOverData);
+	SetMainButton(pos++, tr( "ROM Settings" ), MainButtonImgData, MainButtonImgOverData);
 	SetMainButton(pos++, tr( "Sound Settings" ), MainButtonImgData, MainButtonImgOverData);
 	SetMainButton(pos++, tr( "Parental Control" ), MainButtonImgData, MainButtonImgOverData);
 	SetMainButton(pos++, tr( "Custom Paths" ), MainButtonImgData, MainButtonImgOverData);
@@ -161,6 +163,14 @@ void GlobalSettings::CreateSettingsMenu(int menuNr)
 		HideMenu();
 		ResumeGui();
 		CurrentMenu = new BannerSettingsMenu();
+		Append(CurrentMenu);
+	}
+	//! ROM Settings
+	else if(menuNr == Idx++)
+	{
+		HideMenu();
+		ResumeGui();
+		CurrentMenu = new RomSettingsMenu();
 		Append(CurrentMenu);
 	}
 	//! Sound Settings
