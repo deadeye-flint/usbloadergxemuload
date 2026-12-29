@@ -15,7 +15,7 @@
 
 int main(int argc, char **argv)
 {
-	bool ok = RomBannerCacheSelfTest();
+	bool ok = RomBannerCacheSelfTest("/tmp/rbc_selftest.rbc");
 
 	// Same synthetic input the Python reference uses: 8x4 RGBA8, texel[i]=i*7+1.
 	const int w = 8, h = 4;

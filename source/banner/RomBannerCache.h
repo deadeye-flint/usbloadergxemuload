@@ -66,9 +66,30 @@ std::vector<u8> buildTPL(const u8 *texels, u32 texelLen, int w, int h, u8 fmt,
 bool parseTPL(const u8 *tpl, u32 tplLen, int *w, int *h, u8 *fmt,
               const u8 **texels, u32 *texelLen);
 
+//! .rbc header field values (docs/ROM_BANNER_CACHE.md §3-4).
+enum { RBC_LAYOUT_ICON = 0, RBC_LAYOUT_BANNER = 1 };
+enum { RBC_TPL_BASE = 0, RBC_TPL_TV = 1, RBC_TPL_DMG = 2 };
+
+//! Serialize a recorded op list to <path> (an .rbc file). The caller must have
+//! created the containing directory (kept filesystem-util-free so the module is
+//! host-testable). layout/templateId/romImageType are stored in the header and
+//! re-checked on read. Returns false on an I/O error or if the log is too large
+//! (op count must fit a byte). Overwrites any existing file.
+bool WriteRomBannerCache(const char *path, const BannerOpLog &log,
+                         u8 layout, u8 templateId, u8 romImageType);
+
+//! Load an .rbc file into log. Returns false — a cache MISS — if the file is
+//! absent, malformed, a different format version, or if any of layout /
+//! templateId / romImageType disagree with the want* arguments (the header-guard
+//! invalidation; see §3). On false, log is left empty.
+bool ReadRomBannerCache(const char *path, BannerOpLog &log,
+                        u8 wantLayout, u8 wantTemplateId, u8 wantRomImageType);
+
 //! Round-trip self-test: build a TPL from a synthetic texel buffer, re-parse the
 //! header by its documented offsets, and verify every field + the texel payload.
-//! Returns true on success. Logs each check (gprintf on device, printf on host).
-bool RomBannerCacheSelfTest();
+//! If scratchPath is non-NULL, additionally round-trips a BannerOpLog through
+//! Write/ReadRomBannerCache (writing to that file) and checks the header-guard
+//! miss. Returns true on success. Logs each check (gprintf device, printf host).
+bool RomBannerCacheSelfTest(const char *scratchPath = NULL);
 
 #endif /* ROM_BANNER_CACHE_H_ */
