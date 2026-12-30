@@ -8,7 +8,7 @@ typedef struct _RomSystem RomSystem;
 
 //! Resolved absolute art folders for one emulated system.
 //! Each non-empty folder ends with a trailing '/'.
-//! See docs/ROM_ARTWORK.md §2c / §3b.
+//! See docs/features/ROM_ARTWORK.md §2.
 struct RomArtFolders
 {
 	RomArtFolders() : resolved(false) {}

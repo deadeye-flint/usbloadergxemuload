@@ -67,7 +67,7 @@ int BootROM(struct discHdr *header)
 	// the loader is still fully alive.
 	//
 	// GX emulators expect two args: ROM directory (no trailing slash) then
-	// filename. See docs/LAUNCH.md "GX emulator argv conventions".
+	// filename. See docs/features/ROM_LAUNCHER.md §5 "GX emulator argv convention".
 	char dir[260];
 	char filename[256];
 	strncpy(dir, header->path, sizeof(dir) - 1);

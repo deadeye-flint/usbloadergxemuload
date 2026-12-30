@@ -3,7 +3,7 @@
 
 Produces N PNG frames of random greyscale "snow" (no Wii logo, unlike the stock
 sysmenu my_TV_c_p0..p3). These become the flip-book textures swapped by the TV
-effect's RLTP animation (see docs/ROM_ARTWORK.md). Greyscale, fully opaque; the
+effect's RLTP animation (see docs/features/ROM_ARTWORK.md). Greyscale, fully opaque; the
 effect layer's own alpha/blend decides how strongly it reads over the screenshot.
 
 Usage:

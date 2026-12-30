@@ -404,7 +404,7 @@ TV_EFFECT_TEX = {
 # dmg: a tiny 4x4 grid cell tiled to fill via REPEAT (keeps cells at native 4px
 # instead of upscaling a full-tile grid), plus the icon's shimmer band. Both are
 # pow2 (4x4 / 128x128): GX_REPEAT wraps on a pow2 bitmask, so a non-pow2 cell/scroll
-# tiles compressed-and-duplicated on hardware (see docs/ROM_ARTWORK.md pow2 note).
+# tiles compressed-and-duplicated on hardware (see docs/wii/GRAPHICS.md §1 pow2 note).
 DMG_EFFECT_TEX = {
     "Grid.tpl":    ("biggridpatttern.png", 6, 1, 1),   # RGBA8, REPEAT (tiled 4px cells, pow2)
     "Shimmer.tpl": ("shimmer.png",         6, 1, 1),   # RGBA8, REPEAT (128x128 pow2 scroll)

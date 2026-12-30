@@ -1,5 +1,5 @@
 /****************************************************************************
- * ROM banner cache — see RomBannerCache.h and docs/ROM_BANNER_CACHE.md.
+ * ROM banner cache — see RomBannerCache.h and docs/features/ROM_BANNER_CACHE.md.
  *
  * Step 1: buildTPL + a round-trip self-test. Kept free of libogc so it compiles
  * on the host (g++ -DHOST_TEST) and runs without a Wii; tools/tpl_roundtrip_test

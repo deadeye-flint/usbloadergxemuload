@@ -6,8 +6,8 @@
  * that file stays the stock USB Loader GX banner loader; CreateROMIcon /
  * CreateROMBanner are still declared as OpeningBNR members (OpeningBNR.hpp,
  * mirroring CreateGCIcon) but defined here. The call sites are unchanged
- * (BNRInstance::Instance()->CreateROM*). See docs/ROM_ARTWORK.md and
- * docs/ROM_BANNER_CACHE.md.
+ * (BNRInstance::Instance()->CreateROM*). See docs/features/ROM_ARTWORK.md and
+ * docs/features/ROM_BANNER_CACHE.md.
  ****************************************************************************/
 #include <stdio.h>
 #include <stdlib.h>
@@ -275,7 +275,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	// Cache hit? Replay the stored op log onto the fresh template and skip the
 	// expensive PNG decode/resample below. The templateId + contentRev header
 	// guard rebuilds the entry if the effect family or compose logic changed
-	// (docs/ROM_BANNER_CACHE.md §3).
+	// (docs/features/ROM_BANNER_CACHE.md §3).
 	char cachePath[300];
 	bool cacheable = RomBannerCachePath(header, "icon", cachePath, sizeof(cachePath));
 	if (cacheable)
@@ -663,7 +663,7 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	// Content stamp of every on-disk art input this banner reads. The detail banner
 	// is composed one at a time (unlike the bulk grid icons), so it can afford to
 	// stat its art and rebuild when a file was replaced in place -- the header guard
-	// alone wouldn't notice (same id/template/rev). See docs/ROM_BANNER_CACHE.md.
+	// alone wouldn't notice (same id/template/rev). See docs/features/ROM_BANNER_CACHE.md.
 	u64 artStamp = cacheable ? ComputeRomBannerArtStamp(header, sys, art) : 0;
 
 	// Cache hit? Replay onto the fresh template (same design as CreateROMIcon), but

@@ -7,9 +7,9 @@ effect's `P_Effect` / `P_Vignette` / `P_Gradient` panes display.
 **This folder is intentionally NOT embedded in the DOL.** `filelist.sh` only
 sweeps `data/images`, `data/fonts`, `data/sounds`, `data/binary` (maxdepth 1), so
 nothing under `assets-src/tvfx/` is compiled into the build. These are kept here only to
-version the art and to feed the offline preview. On-device wiring (embedding these
-as resources and filling the `.bnr` textures at runtime, like the other icon
-layers) is a separate, not-yet-done step — see `docs/ROM_ARTWORK.md`.
+version the art and to feed the offline preview; the tools **bake** them into
+`rom_banner_tv.bnr` as TPLs (they are not loaded as runtime resources, unlike the
+per-ROM icon layers). See `docs/features/ROM_ARTWORK.md` §5 and `docs/DEV_TOOLS.md`.
 
 | File | → `.bnr` texture(s) | What it is | Origin |
 |------|--------------------|-----------|--------|
@@ -20,7 +20,7 @@ layers) is a separate, not-yet-done step — see `docs/ROM_ARTWORK.md`.
 > **Keep the gradient's dimensions power-of-two (8×64).** It scrolls under `GX_REPEAT`,
 > and GX only wraps correctly on pow2 sizes — a non-pow2 height (it was 8×96) renders
 > as repeated "stepped" copies on hardware while looking fine in the preview. See
-> `docs/ROM_ARTWORK.md` §10.
+> `docs/wii/GRAPHICS.md` §1.
 
 ## Regenerate / preview
 

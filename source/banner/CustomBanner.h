@@ -74,7 +74,7 @@ public:
 	//! Show/hide a pane in the icon layout (used to pick image vs fallback text).
 	void SetIconPaneVisible(const char *pane, bool visible);
 
-	//! Attach a recorder (docs/ROM_BANNER_CACHE.md). While set, the low-level
+	//! Attach a recorder (docs/features/ROM_BANNER_CACHE.md). While set, the low-level
 	//! Set*Texture / Set*Text / Set*PaneVisible setters forward each change to it
 	//! (the higher-level PngImage helpers funnel through those, so a recording
 	//! captures the post-resample texels, not PNGs). Pass NULL to stop. The

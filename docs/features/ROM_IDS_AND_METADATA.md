@@ -1,0 +1,145 @@
+# ROM game IDs & metadata
+
+Emulated ROMs carry no 6-char disc ID, but the loader needs one to key per-game state
+(favourites, play stats) and to drive sorting and artwork. This doc covers the
+CRC-derived ID scheme, the per-ROM sidecar XML, the startup title cache, and how ROMs
+plug into the shared title/sort machinery. See
+[ROM_LAUNCHER.md](ROM_LAUNCHER.md) for list building and
+[ROM_ARTWORK.md](ROM_ARTWORK.md) for how art keys off the ROM filename.
+
+Code: `source/usbloader/RomID.{cpp,h}`, `source/settings/RomTitlesCache.{cpp,h}`,
+`source/xml/GameTDB.{cpp,hpp}`, `source/prompts/gameinfo.cpp`.
+
+---
+
+## 1. The CRC-derived game ID
+
+The ID is derived from the ROM's **CRC32**: `crc_to_game_id()` encodes the 32-bit CRC
+as **6 base-62 characters**. Every such ID starts lowercase `a`–`e`, so it can never
+collide with a real uppercase disc ID (e.g. `RMGE01`) — and so ROM IDs are
+recognizable as synthetic throughout the codebase.
+
+**⚠ Hard constraint — ArtFetcher GX parity.** `crc_to_game_id()` **and** the
+header-strip rules are **byte-for-byte identical** to the sibling tool ArtFetcher GX
+(`../artfetchergx/source/cover.cpp` + `main.cpp`), so both tools compute the **same
+ID** for a given ROM. Do **not** change one without the other. Self-test vectors:
+`0x00000000 → "aaaaaa"`, `0xFFFFFFFF → "eQPpmd"`.
+
+**Header stripping** (so the CRC matches ArtFetcher and is copier-header-independent):
+SNES 512-byte copier header when `filesize % 1024 == 512`; NES 16-byte iNES header;
+other systems hashed clean.
+
+### Why CRC, and its limits
+
+This replaced an earlier scheme (`"%c%c%04X"` = 2-char system prefix + a 16-bit FNV
+hash of the *filename*), whose 64 K slots per system collided routinely (~50% odds by
+~300 ROMs) and whose state followed the filename, not the content. The CRC ID is
+content-addressed: a rename keeps a ROM's stats, and a true duplicate correctly shares
+them. Base-62 adds no collisions (62⁶ > 2³², lossless), so two IDs collide **iff their
+CRC32s are equal** — birthday-bounded at ≈ N²/2³³ (~0.01% at 1 K ROMs, ~1.2% at 10 K):
+negligible for real libraries, not zero. **Accepted edge case:** `RomComputeCRC`
+returns `0xFFFFFFFF` on a read failure (→ `"eQPpmd"`) and `0` for an empty file (→
+`"aaaaaa"`), so multiple unreadable/empty ROMs share state; left as-is (hardening would
+mean a filename fallback or a wider hash — the latter breaks ArtFetcher parity).
+
+The symptom of a collision is only two ROMs sharing a favourite/stats rank; covers and
+launch key off `title`/`path`, not the id, so they are unaffected.
+
+---
+
+## 2. The per-ROM sidecar XML
+
+Metadata lives next to each ROM as `<rom basename>.xml` — a single-`<game>` node
+shaped like a GameTDB/wiitdb entry:
+
+```
+<id>, <crc>, <locale lang="EN"> <title>/<synopsis>, <developer>, <publisher>,
+<date>, <genre>, <rating>, <input>
+```
+
+ArtFetcher GX writes a **rich** sidecar; the loader writes a **minimal** one (`<id>`,
+title, `<crc>`, EN `<title>`) when a ROM has none. The loader **never clobbers** an
+existing file.
+
+**On-boot flow (`RomList::LoadROMList`).** For each ROM: if a sidecar exists, read
+`<id>` (the hash is "cached" by the file's existence) and use the sidecar `<title>`
+for display; if absent, hash the ROM (header-stripped per §1), synthesize the ID, and
+write a minimal sidecar. A "Generating game IDs…" progress bar covers the first-boot
+hash of a freshly-added batch.
+
+**Lookup / display.** The game-info screen (`source/prompts/gameinfo.cpp`) loads the
+sidecar directly via `GameTDB::LoadGameXMLFile()` — a single-`<game>` mode that
+short-circuits the offset-indexed `wiitdb.xml` path and reuses every field getter
+(incl. `GetSynopsis`). The detail banner reads publisher/players/rating from the same
+sidecar (see [ROM_ARTWORK.md](ROM_ARTWORK.md) §detail-banner).
+
+---
+
+## 3. Startup title cache (`RomTitlesCache.bin`)
+
+Resolving IDs by opening + parsing every sidecar on each boot is the dominant startup
+cost for a settled library. Mirroring the Wii list's `TitlesCache.bin`: when **Cache
+Titles** (`Settings.CacheTitles`) is ON, `LoadROMList()` persists each ROM's
+`{id, title, players}` keyed by full path in `RomTitlesCache.bin` (same folder as the
+Wii cache, `Settings.titlestxt_path`), with a file-size validity token.
+
+- **Cache hit** → set the `discHdr` with no sidecar open and no hash. The list (covers
+  key off the filename, §ROM_ARTWORK) is fully served from the cache; the sidecar's
+  richer metadata is parsed only when a game's banner/info is shown.
+- **Cache miss** → resolve as above (also returning `<input players>`) and append to
+  the file.
+- With caching **OFF**, the parse-every-boot behaviour is unchanged (fine for small
+  libraries).
+
+---
+
+## 4. Sort/title integration (the shared contract)
+
+Each ROM's `id → title/players` is registered into `GameTitles` (followed by
+`SortTitleList()` to keep the binary-search `GetTitle()` invariant), so the *players*
+and *title* sorts work through the existing sort callbacks. **This is the same
+contract every source follows**, not a ROM special case: `GameTitles` is the shared
+id→title/players store all sort callbacks read, and `GCGames` already does the same
+`SetGameTitle` + `SortTitleList` dance. The only ROM-specific difference is the data
+source — GC/Wii IDs are real GameTDB IDs from `wiitdb.xml`, whereas ROM IDs are
+synthetic (CRC-derived, `a`–`e` prefix) and deliberately absent from GameTDB, so their
+title/players come from the sidecar instead. (ROM rows ride along into the Wii
+`TitlesCache.bin` on shutdown the same way GC/Wii rows do.)
+
+Because `GameTitles.GetTitle(discHdr*)` falls back to `header->title` for IDs not in
+GameTDB, ROM names render and name-sort correctly with no extra work.
+
+---
+
+## 5. Exclusion from GameTDB downloads
+
+The cover downloader (`ImageDownloader`) builds its work list via
+`GetMissingGameFiles()`, which loops over **every** game and queues any id lacking a
+local image. ROM IDs (`a`–`e` prefix) don't exist on GameTDB's servers, so they were
+queued every run and always failed. A single early skip at the top of the loop
+(`source/usbloader/GetMissingGameFiles.cpp`) excludes them:
+
+```cpp
+if (headerlist[i]->type == TYPE_GAME_ROM)
+    continue;
+```
+
+This one chokepoint covers all five cover types (3D, flat, full, disc art, custom
+banners). The **other** bulk updaters need no change because they are whole-database
+downloads that never iterate per game id: WiiTDB (`UpdateGameTDB`, one
+`wiitdb.zip`), cheats (`UpdateCheats`, one `txt.zip`; the per-game `CodeDownload` is
+reached only from a game's cheat menu, which is hidden for ROMs), language files, and
+Wiinnertag (only on the Wii/GC disc-boot path — ROMs launch via `BootROM`).
+
+ROM artwork comes instead from ArtFetcher GX / the local sidecars — see
+[ROM_ARTWORK.md](ROM_ARTWORK.md).
+
+---
+
+## 6. Why the `discHdr` ID substructure is safe for ROMs
+
+A synthetic CRC ID has no region/`id[3]`/`id[4..5]` substructure, but every path that
+reads that substructure is already unreachable for `TYPE_GAME_ROM`: NAND save paths and
+`GameBooter` are never hit (ROMs launch via `BootROM`), and the per-game settings/cheat
+menu is disabled in `BannerWindow`. The only place that needed an explicit guard was
+the region label in `GameBrowseMenu::UpdateGameInfoText`, which is suppressed for ROMs.

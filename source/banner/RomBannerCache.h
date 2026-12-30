@@ -1,6 +1,6 @@
 /****************************************************************************
  * ROM banner cache — composed ROM icon/banner cached as a TPL replay log.
- * See docs/ROM_BANNER_CACHE.md for the full design.
+ * See docs/features/ROM_BANNER_CACHE.md for the full design.
  *
  * Step 1 surface: buildTPL — wrap already-GX-tiled texels in a standalone
  * single-texture TPL (the C++ port of tools/png2tpl.py build_tpl). The loader's
@@ -28,7 +28,7 @@ typedef uint64_t u64;
 #define RBC_GX_LINEAR 1
 
 //! One recorded composition op. A composed ROM icon/banner is a short ordered
-//! list of these (see docs/ROM_BANNER_CACHE.md §1-2): the expensive image ops
+//! list of these (see docs/features/ROM_BANNER_CACHE.md §1-2): the expensive image ops
 //! carry a standalone TPL; text/visibility are the cheap decisions that would
 //! otherwise need filesystem probing on a cache hit.
 enum BannerOpType
@@ -67,7 +67,7 @@ std::vector<u8> buildTPL(const u8 *texels, u32 texelLen, int w, int h, u8 fmt,
 bool parseTPL(const u8 *tpl, u32 tplLen, int *w, int *h, u8 *fmt,
               const u8 **texels, u32 *texelLen);
 
-//! .rbc header field values (docs/ROM_BANNER_CACHE.md §3-4).
+//! .rbc header field values (docs/features/ROM_BANNER_CACHE.md §3-4).
 enum { RBC_LAYOUT_ICON = 0, RBC_LAYOUT_BANNER = 1 };
 enum { RBC_TPL_BASE = 0, RBC_TPL_TV = 1, RBC_TPL_DMG = 2 };
 

@@ -8,7 +8,7 @@
 //! Owns the ROM-launcher game list: the synthesized discHdr entries built by
 //! scanning the roms.xml directories (one per configured system). This is a
 //! peer of GCGames / Channels — GameList merges it into the filtered view via
-//! GetGameListHeaders(MODE_ROMS) but does not own it. See docs/GAMELIST.md.
+//! GetGameListHeaders(MODE_ROMS) but does not own it. See docs/features/ROM_LAUNCHER.md.
 class RomList
 {
 public:

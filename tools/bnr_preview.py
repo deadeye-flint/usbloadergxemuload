@@ -20,7 +20,7 @@ What it is / is NOT:
     (Textbox::Draw's positioning), so you can eyeball centring and clipping. The
     width is approximate (browser font != Wii system font).
   * It does NOT verify .bnr *correctness* (exact font metrics, the per-tile
-    scissor clip) - those still need hardware. See docs/ROM_ARTWORK.md.
+    scissor clip) - those still need hardware. See docs/DEV_TOOLS.md.
 
 Usage:
     bnr_preview.py <in.bnr> [-o out.html]      # default: $TMPDIR/<in>.preview.html

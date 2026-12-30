@@ -16,7 +16,7 @@
 //! array of fixed-size records with a small version header, living in the same
 //! folder (Settings.titlestxt_path) and gated by the same "Cache Titles" option.
 //! Records are keyed by the ROM's full path; a file-size token invalidates an
-//! entry whose ROM has changed on disk. See docs/GAMELIST.md.
+//! entry whose ROM has changed on disk. See docs/features/ROM_IDS_AND_METADATA.md.
 
 typedef struct _RomCacheEntry
 {
