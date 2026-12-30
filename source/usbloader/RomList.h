@@ -6,7 +6,7 @@
 #include "usbloader/disc.h"
 
 //! Owns the ROM-launcher game list: the synthesized discHdr entries built by
-//! scanning the roms.conf directories (one per configured system). This is a
+//! scanning the roms.xml directories (one per configured system). This is a
 //! peer of GCGames / Channels — GameList merges it into the filtered view via
 //! GetGameListHeaders(MODE_ROMS) but does not own it. See docs/GAMELIST.md.
 class RomList

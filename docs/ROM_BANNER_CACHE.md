@@ -149,7 +149,7 @@ file I/O from similar context).
 - "Cache ROM banners" → On/Off bound to `Settings.CacheRomBNRFiles`.
 - "Clear ROM banner cache" → `RemoveDirectory(Settings.RomBNRCachePath)` with a
   confirm prompt + toast.
-- headroom for future `roms.conf`-path options.
+- plus the user-managed systems editor and banner-cache path (see HOOKS.md §5/§7).
 - register in `GlobalSettings`: a `SetMainButton(pos++, tr("ROM Settings"), …)` in
   `SetupMainButtons()` + matching `if(menuNr == Idx++){ … new RomSettingsMenu() … }`
   branch in `CreateSettingsMenu()`.

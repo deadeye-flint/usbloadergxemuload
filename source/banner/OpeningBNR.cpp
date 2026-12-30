@@ -629,7 +629,7 @@ static std::string WrapBannerTitle(const char *title)
 	return out;
 }
 
-// Pick the ROM icon/banner template by the system's effect family (roms.conf
+// Pick the ROM icon/banner template by the system's effect family (roms.xml
 // `effect`). The base and every family share the same pane names, so the rest of
 // composition is identical. Returns the resource filename and sets *templateId to
 // the matching RBC_TPL_* (so the cache knows which template an entry was built
@@ -1110,20 +1110,36 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 		banner->SetBannerPaneVisible("P_RateLabel", false);
 	}
 
-	// System-icon badge: data/images/icon_system/<system name>.png (baked into the
-	// app, matched case-insensitively like the studio logos), aspect-fit on a
-	// 40%-black backing. Both panes hidden if there's no system or no matching icon.
+	// System-icon badge, aspect-fit on a 40%-black backing. The icon is either a
+	// built-in resource (data/images/icon_system/<icon>.png, baked into the app
+	// and matched case-insensitively like the studio logos) or a custom PNG on
+	// disk (sys->icon holds a path). Both panes hidden if there's no system or no
+	// usable icon.
 	bool sysOk = false;
-	if (sys && sys->name[0])
+	if (sys && sys->icon[0])
 	{
-		char icoPng[48];
-		snprintf(icoPng, sizeof(icoPng), "%s.png", sys->name);
-		if (Resources::GetFileSize(icoPng) > 0)
+		int siW, siH;
+		if (!banner->GetBannerPaneSize("P_SystemIcon", &siW, &siH)) { siW = 64; siH = 64; }
+
+		if (RomIconIsCustom(sys->icon))
 		{
-			int siW, siH;
-			if (!banner->GetBannerPaneSize("P_SystemIcon", &siW, &siH)) { siW = 64; siH = 64; }
-			sysOk = banner->SetBannerPngImageAspect("SystemIcon.tpl",
-				Resources::GetFile(icoPng), Resources::GetFileSize(icoPng), siW, siH);
+			// Custom icon: load the PNG from disk (malloc'd; free after use).
+			u8 *icoBuf = NULL;
+			u32 icoSize = 0;
+			if (LoadFileToMem(sys->icon, &icoBuf, &icoSize) == 1 && icoBuf && icoSize > 0)
+			{
+				sysOk = banner->SetBannerPngImageAspect("SystemIcon.tpl", icoBuf, icoSize, siW, siH);
+				free(icoBuf);
+			}
+		}
+		else
+		{
+			// Built-in icon baked into the app.
+			char icoPng[48];
+			snprintf(icoPng, sizeof(icoPng), "%s.png", sys->icon);
+			if (Resources::GetFileSize(icoPng) > 0)
+				sysOk = banner->SetBannerPngImageAspect("SystemIcon.tpl",
+					Resources::GetFile(icoPng), Resources::GetFileSize(icoPng), siW, siH);
 		}
 	}
 	if (!sysOk)

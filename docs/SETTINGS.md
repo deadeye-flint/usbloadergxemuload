@@ -38,36 +38,42 @@ separate file at `{ConfigPath}GXGameConfig.cfg`. Keyed by game ID.
 
 ## ROM mode config
 
-**Implemented (v1 — fixed paths):** `roms.conf` is a plain-text INI-like file at
-`{ConfigPath}roms.conf` (e.g. `sd:/apps/usbloader_gx/roms.conf`). It maps each
-system name to an emulator DOL path and ROM directory:
+The ROM-launcher system map is `roms.xml` at `{ConfigPath}roms.xml` (e.g.
+`sd:/apps/usbloader_gx/roms.xml`), an XML store managed through pugixml
+(`CRomConfig`, mirroring `CGameCategories`). It holds one `<System>` per emulated
+system:
 
-```ini
-[snes]
-dol  = sd:/apps/snes9xgx/boot.dol
-roms = usb:/roms/snes/
-
-[nes]
-dol  = sd:/apps/fceugx/boot.dol
-roms = usb:/roms/nes/
+```xml
+<RomConfig>
+  <System name="snes">
+    <dol>sd:/apps/snes9xgx/boot.dol</dol>
+    <roms>usb1:/roms/snes/</roms>
+    <cover>sd:/snes9xgx/covers/</cover>
+    <screenshots>sd:/snes9xgx/screenshots/</screenshots>
+    <logos>sd:/snes9xgx/logos/</logos>
+    <effect>tv</effect>
+    <icon>snes</icon>
+  </System>
+</RomConfig>
 ```
 
-A full documented example is at `docs/roms.conf.example`. The file is parsed once
-at startup (`StartUpProcess.cpp` → `RomConfig.Load(...)`) into a
-`std::vector<RomSystem>` (`CRomConfig`); no rebuild is needed to add an emulator.
-Per-ROM art is read only from the emulator's own cover/artwork/screenshot folders
-(discovered via its `settings.xml`); there is no loader-side cover folder.
+`name` is the system's **unique** identity + label (menu header, banner fallback,
+log id; it also keys the art-folder cache). `icon` is either a built-in id
+(baked `data/images/icon_system/<id>.png`) or a path to a custom PNG. `effect` is
+`tv` / `dmg` / empty. A documented template is at `docs/roms.xml.example`.
 
-**Planned (end goal — not yet done):** make the config path user-configurable from
-the settings menu, backed by one new `CSettings` field:
+**Lifecycle (`StartUpProcess.cpp`):** on first run (no `roms.xml`) the loader
+calls `RomConfig.GenerateDefaults()`, which scans `sd:/apps` + `usb:/apps` for the
+known GX emulators (`snes9xgx`, `fceugx`, `vbagx`, `genplus-gx`), reads each
+emulator's `settings.xml` for default ROM/art paths, then `Save()`s the file.
+Otherwise it just `Load()`s it.
 
-```cpp
-char ROMsConfigPath[150];   // path to roms.conf (emulator map)
-```
-
-with the usual `Save()` / `Load()` serialization and `SetDefault()` default
-(pointing at the current fixed location). Until then the path above is hardcoded.
-(No cover-path field is needed — ROM art is read from the emulator's own folders.)
+**Editing:** Settings → ROM Settings is the primary editor (add/remove systems,
+browse each path, cycle effect/icon, re-run auto-detect). Each change rewrites
+`roms.xml` via `RomConfig.Save()`, so hand-authored XML comments are not
+preserved. The config path is fixed at `{ConfigPath}roms.xml` (no `CSettings`
+field needed); the banner-cache path is `Settings.RomBNRCachePath`, edited from
+the same menu.
 
 ## Settings serialization pattern
 

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  roms.xml — emulator / ROM map for the USB Loader GX ROM launcher.
+
+  Location:  {device}:/apps/usbloader_gx/roms.xml
+  e.g.       sd:/apps/usbloader_gx/roms.xml
+
+  This file is normally MANAGED BY THE LOADER, not hand-authored:
+    * On first run (no roms.xml yet) the loader scans sd:/apps and usb:/apps for
+      the known GX emulators (snes9xgx, fceugx, vbagx, genplus-gx) and generates
+      this file with defaults taken from each emulator's settings.xml.
+    * Settings -> ROM Settings is the primary editor: add/remove systems, edit
+      every per-system path, choose the effect and channel icon. Saving there
+      rewrites this file, so hand-added XML comments are NOT preserved.
+
+  One <System> per emulated system. `name` is the system's unique identity and
+  label (menu section header, banner fallback text, log id). A ROM's synthetic
+  game id is derived from the ROM content (CRC32), not from `name`.
+
+  Per-system elements:
+    dol          Full path to the emulator DOL launched for this system.
+    roms         Root directory scanned for ROM files (a starting default only;
+                 edit per system — each system needs a distinct, non-nested dir).
+    cover        Absolute covers/ folder (box art).
+    screenshots  Absolute screenshots/ folder.
+    logos        Absolute logos/ folder (default: sibling of the cover folder).
+    effect       Channel-icon effect family:
+                   tv   — CRT look (static + scrolling gradient + vignette)
+                   dmg  — dot-matrix/LCD grid overlay (handhelds)
+                   (empty) — plain base animation
+    icon         Channel icon: a built-in id (baked into the app:
+                 snes, nes, gb, gbc, gba, genesis, mastersystem, gamegear) OR a
+                 path to a custom PNG on SD/USB (anything containing '/' or ':').
+
+  Device prefixes use libogc names: sd:/  usb1:/
+-->
+<RomConfig>
+  <System name="snes">
+    <dol>sd:/apps/snes9xgx/boot.dol</dol>
+    <roms>usb1:/roms/snes/</roms>
+    <cover>sd:/snes9xgx/covers/</cover>
+    <screenshots>sd:/snes9xgx/screenshots/</screenshots>
+    <logos>sd:/snes9xgx/logos/</logos>
+    <effect>tv</effect>
+    <icon>snes</icon>
+  </System>
+
+  <System name="nes">
+    <dol>sd:/apps/fceugx/boot.dol</dol>
+    <roms>usb1:/roms/nes/</roms>
+    <cover>sd:/fceugx/covers/</cover>
+    <screenshots>sd:/fceugx/screenshots/</screenshots>
+    <logos>sd:/fceugx/logos/</logos>
+    <effect>tv</effect>
+    <icon>nes</icon>
+  </System>
+
+  <!-- Game Boy / Color / Advance are all VBA GX (one DOL), kept as separate
+       systems with distinct, non-nested ROM directories. -->
+  <System name="gba">
+    <dol>sd:/apps/vbagx/boot.dol</dol>
+    <roms>usb1:/roms/gba/</roms>
+    <cover>sd:/vbagx/covers/</cover>
+    <screenshots>sd:/vbagx/screenshots/</screenshots>
+    <logos>sd:/vbagx/logos/</logos>
+    <effect>dmg</effect>
+    <icon>gba</icon>
+  </System>
+
+  <System name="genesis">
+    <dol>sd:/apps/genplus-gx/boot.dol</dol>
+    <roms>usb1:/roms/genesis/</roms>
+    <cover>sd:/genplus-gx/covers/</cover>
+    <screenshots>sd:/genplus-gx/screenshots/</screenshots>
+    <logos>sd:/genplus-gx/logos/</logos>
+    <effect>tv</effect>
+    <!-- Example of a custom channel icon instead of a built-in id: -->
+    <icon>sd:/apps/usbloader_gx/icons/genesis_custom.png</icon>
+  </System>
+</RomConfig>

@@ -770,7 +770,7 @@ void GameWindow::BootGame(struct discHdr *header)
 		{
 			GameStatistics.SetPlayCount(header->id, GameStatistics.GetPlayCount(header->id) - 1);
 			GameStatistics.Save();
-			WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check roms.conf and that the emulator DOL exists."), tr("OK"));
+			WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check the ROM settings and that the emulator DOL exists."), tr("OK"));
 		}
 		return;
 	}

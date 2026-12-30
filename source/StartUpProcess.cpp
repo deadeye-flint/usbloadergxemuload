@@ -368,12 +368,24 @@ int StartUpProcess::Execute(bool quickGameBoot, bool isBadBoot)
 	gprintf("\tLoading game categories...%s\n", GameCategories.Load(Settings.ConfigPath) ? "done" : "failed");
 	gprintf("\tLoading cached titles...%s\n", GameTitles.ReadCachedTitles(Settings.titlestxt_path) ? "done" : "failed (using default)");
 
-	// ROM launcher map. Fixed path for now ({ConfigPath}roms.conf); a settings-menu
-	// configurable path is planned. Missing file is fine — RomConfig stays empty.
-	char romsConfPath[300];
-	snprintf(romsConfPath, sizeof(romsConfPath), "%sroms.conf", Settings.ConfigPath);
+	// ROM launcher map ({ConfigPath}roms.xml). On first run (no file yet) scan
+	// the installed GX emulators to generate sensible defaults, then save; the
+	// user edits them from Settings -> ROM Settings afterwards.
+	char romsXmlPath[300];
+	snprintf(romsXmlPath, sizeof(romsXmlPath), "%sroms.xml", Settings.ConfigPath);
 	ClearRomArtCache();
-	gprintf("\tLoading ROM config...%s\n", RomConfig.Load(romsConfPath) ? "done" : "none");
+	// Load() sets the config path (so a later Save() targets roms.xml) even when
+	// the file is absent, so no need to set it separately before generating.
+	if (RomConfig.Load(romsXmlPath))
+	{
+		gprintf("\tLoading ROM config...done\n");
+	}
+	else
+	{
+		gprintf("\tLoading ROM config...none; auto-detecting emulators\n");
+		if (RomConfig.GenerateDefaults())
+			RomConfig.Save();
+	}
 
 	// Some settings need to be enabled to boot directly into games
 	gprintf("Quick game boot: %s\n", quickGameBoot ? "yes" : "no");

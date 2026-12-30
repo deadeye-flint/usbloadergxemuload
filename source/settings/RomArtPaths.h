@@ -21,14 +21,14 @@ struct RomArtFolders
 	bool resolved;            // true if at least one folder was determined
 };
 
-//! Resolve (and cache) the art folders for a system:
-//!   1. parse {dir(dol)}/settings.xml (coverFolder/screenshotsFolder/
-//!      artworkFolder, resolved against saveDevice);
-//!   2. else the optional art_path override from roms.conf.
-//! The returned reference stays valid until ClearRomArtCache().
+//! Resolve (and cache) the art folders for a system from its stored, absolute
+//! cover/screenshot/logo paths (set in roms.xml, auto-filled at config
+//! generation from the emulator's settings.xml). Artwork and title folders are
+//! derived as siblings of the cover folder. The returned reference stays valid
+//! until ClearRomArtCache().
 const RomArtFolders & GetRomArtFolders(const RomSystem *sys);
 
-//! Drop the cache (call when roms.conf is (re)loaded).
+//! Drop the cache (call when roms.xml is (re)loaded or edited).
 void ClearRomArtCache();
 
 #endif

@@ -66,7 +66,6 @@ CustomPathsSM::CustomPathsSM()
 	Options->SetName(Idx++, tr("Devolution Loader Path"));
 	Options->SetName(Idx++, tr("Nintendont Loader Path"));
 	Options->SetName(Idx++, tr("Cache BNR Files Path"));
-	Options->SetName(Idx++, tr("ROM Banner Cache Path"));
 	Options->SetName(Idx++, tr("Cache Path"));
 
 	SetOptionValues();
@@ -141,9 +140,6 @@ void CustomPathsSM::SetOptionValues()
 
 	//! Settings: Cache BNR Files Path
 	Options->SetValue(Idx++, Settings.BNRCachePath);
-
-	//! Settings: ROM Banner Cache Path
-	Options->SetValue(Idx++, Settings.RomBNRCachePath);
 
 	//! Settings: Cache Path
 	Options->SetValue(Idx++, Settings.GameHeaderCachePath);
@@ -365,13 +361,6 @@ int CustomPathsSM::GetMenuInternal()
 	{
 		titleTxt->SetText(tr( "Cache BNR Files Path" ));
 		ChangePath(Settings.BNRCachePath, sizeof(Settings.BNRCachePath));
-	}
-
-	//! Settings: ROM Banner Cache Path
-	else if (ret == ++Idx)
-	{
-		titleTxt->SetText(tr( "ROM Banner Cache Path" ));
-		ChangePath(Settings.RomBNRCachePath, sizeof(Settings.RomBNRCachePath));
 	}
 
 	//! Settings: Cache Path

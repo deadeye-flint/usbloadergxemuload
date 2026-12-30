@@ -51,8 +51,8 @@ With file logging on, a session produces this trace (in order):
 
 | Message | Meaning |
 |---------|---------|
-| `CRomConfig::Load: opening '<path>'` | the exact `roms.conf` path attempted |
-| `CRomConfig::Load: could not open '<path>'` | file missing / wrong path |
+| `CRomConfig::Load: opening '<path>'` | the exact `roms.xml` path attempted |
+| `CRomConfig::Load: could not open/parse '<path>'` | file missing / not valid XML (first run then triggers `GenerateDefaults`) |
 | `CRomConfig::Load: parsed N system(s) from '<path>'` | how many `[sections]` were read |
 | `CRomConfig::Load:   [name] dol='...' roms='...'` | one line per parsed system — confirms parser saw what you expect |
 
@@ -78,7 +78,7 @@ ROMIcon[<romname>] sys=<system> bnr=<rom_banner*.bnr>
     screenshot: <path>  | (default channel_rom_default_screen.png)
     title     : <path>  | (preview reused) | (default channel_rom_default_screen.png)
     logo      : <path>  | (text game name)
-    console   : <path from roms.conf 'icon'> | (text console name)
+    console   : <system 'icon': built-in id or custom PNG path> | (text console name)
 ```
 
 | Layer | Folder it reads (`RomArtPaths.cpp`) |
@@ -86,7 +86,7 @@ ROMIcon[<romname>] sys=<system> bnr=<rom_banner*.bnr>
 | screenshot | `…/screenshots/<romname>.png` |
 | title | `…/titles/<romname>.png` (sibling of the cover folder) |
 | logo | `…/logos/<romname>.png` (sibling of the cover folder) |
-| console | the `icon = …` path in `roms.conf` (per-system, not per-ROM) |
+| console | the system's `icon` (per-system, not per-ROM): built-in `icon_system/<id>.png` or a custom PNG path |
 
 Each layer reads exactly one folder (no `RomImageType` cross-folder cascade — that
 setting was removed). A path printed for a layer means a real file was found and

@@ -150,13 +150,13 @@ that session's autosave/SRAM already goes to the ROM drive, and the next launch
 overwrites the file again.
 
 **Consequence / accepted trade-off:** `saveDevice` is therefore *stable* at the
-ROM drive, not flip-flopping. Our artwork lookup (`source/settings/RomArtPaths.cpp`,
-which reads `saveDevice` to resolve `covers/ screenshots/ artwork/`) correctly
-follows it to where the emulator actually stored the art. The project accepts
-that ROMs, saves, and emulator art all live together on one drive (USB). Pinning
-art elsewhere via `roms.conf art_path` would point at empty folders, since the
-emulator writes art to the save device. See the memory note
-`emulator-savedevice-override` for the full trace.
+ROM drive, not flip-flopping. Config generation (`CRomConfig::GenerateDefaults`)
+reads `saveDevice` to resolve `covers/ screenshots/` into the stored art folders,
+correctly following it to where the emulator actually stored the art. The project
+accepts that ROMs, saves, and emulator art all live together on one drive (USB).
+Pinning art elsewhere would point at empty folders, since the emulator writes art
+to the save device. See the memory note `emulator-savedevice-override` for the
+full trace.
 
 ## Path splitting helper
 
@@ -210,7 +210,7 @@ if (colon && colon > dir) {
 Caveats:
 - Assumes the ROMs live on the **first** USB partition (the common case). If they
   are on a later partition, the emulator's `usb:` will not point there.
-- The directory USB Loader GX stores in `roms.conf` must stay partition-numbered
+- The directory USB Loader GX stores in `roms.xml` must stay partition-numbered
   (`usb1:/…`) so the loader's own `opendir()` can enumerate the ROMs; only the
   copy handed to the emulator is normalized.
 

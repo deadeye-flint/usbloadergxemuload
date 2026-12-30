@@ -51,9 +51,10 @@ hardware, the fix is contained to `BootROM.cpp`.
 Config parser → argv launch path → UI entry for ROMs → artwork.
 
 **Status — core complete.** All of the above is implemented end-to-end
-(`roms.conf` parser, `BootROM` argv launch, source picker + `DISP_ROMS`
-display-type button with ROM icon, filename-based covers, startup load). Full
-per-file status and deviations: `docs/HOOKS.md`. Remaining work is iteration:
-a settings-menu UI to make the `roms.conf` / cover paths configurable (currently
-fixed), optional skipping of ROMs whose emulator DOL is missing, and on-hardware
-testing.
+(`roms.xml` config, `BootROM` argv launch, source picker + `DISP_ROMS`
+display-type button with ROM icon, filename-based covers, startup load). The
+config is now fully user-managed from Settings → ROM Settings (add/remove
+systems, per-system paths, effect + icon, banner-cache path) and auto-generated
+on first run by scanning the installed GX emulators. Full per-file status and
+deviations: `docs/HOOKS.md`. Remaining work is iteration: optional skipping of
+ROMs whose emulator DOL is missing, and on-hardware testing.

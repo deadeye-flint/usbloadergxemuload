@@ -22,9 +22,9 @@ GuiImageData *LoadCoverImage(struct discHdr *header, bool Prefere3D, bool noCove
 		char RomPath[300];
 		const RomSystem *sys = RomConfig.GetSystemForROM(header->path);
 
-		// 1. Box art from the emulator's cover folder (settings.xml) or the
-		//    optional art_path override. The box views always use the box cover;
-		//    if it's missing we fall through to the generic no-cover image below.
+		// 1. Box art from the system's configured cover folder (roms.xml). The
+		//    box views always use the box cover; if it's missing we fall through
+		//    to the generic no-cover image below.
 		if (sys)
 		{
 			const RomArtFolders &art = GetRomArtFolders(sys);

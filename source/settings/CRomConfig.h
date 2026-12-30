@@ -6,46 +6,69 @@
 #include <gctypes.h>
 #include <vector>
 
-//! One emulated system entry parsed from roms.conf.
-//! The section `name` is only a label (logs + banner fallback text); a ROM's
+//! One emulated system entry stored in roms.xml.
+//! `name` is the system's identity AND display label (menu section header,
+//! banner fallback text, log id). It must be UNIQUE: it keys the art-folder
+//! cache (RomArtPaths) and identifies the system in the settings menu. A ROM's
 //! synthetic game id is derived from the ROM content (CRC32), not the name.
 typedef struct _RomSystem
 {
-	char name[32];          // "snes", "nes", ...
-	char dol[150];          // path to emulator DOL
-	char roms_path[150];    // root directory of ROMs for this system
-	char art_path[150];     // OPTIONAL art root override; empty = auto-discover via settings.xml
-	char effect[16];        // OPTIONAL channel-icon effect family: "tv" (CRT), else base (empty/none)
+	char name[32];            // "snes", "nes", ... (unique identity + label)
+	char dol[150];            // path to emulator DOL
+	char roms_path[150];      // root directory of ROMs for this system
+	char cover_path[150];     // absolute covers folder
+	char screenshot_path[150];// absolute screenshots folder
+	char logo_path[150];      // absolute logos folder (default: sibling of cover)
+	char effect[16];          // channel-icon effect family: "tv" | "dmg" | "" (base)
+	char icon[150];           // built-in icon id ("snes") OR a file path (custom)
 } RomSystem;
 
-//! INI-like parser for roms.conf:
-//!   [snes]
-//!   dol  = sd:/apps/snes9xgx/boot.dol
-//!   roms = usb:/roms/snes/
-//!   art_path = sd:/snes9xgx    (optional; overrides settings.xml art discovery)
+//! True if `icon` names a custom file (contains a path separator or device
+//! prefix); false if it is a bare built-in resource id resolved as <icon>.png.
+bool RomIconIsCustom(const char *icon);
+
+//! XML config store for roms.xml (<RomConfig><System name="..">..</System>..</>).
+//! The settings menu is the primary editor: Load() parses, Save() writes back,
+//! and the Add/Remove/Rename/GetSystemMutable API lets the menu mutate the list.
 class CRomConfig
 {
 	public:
 		CRomConfig();
 		~CRomConfig();
 
-		//! Parse the file at the given full path. Clears any previous entries.
+		//! Parse roms.xml at the given full path. Clears any previous entries.
 		bool Load(const char *path);
+		//! Write the current list back to the configured path.
+		bool Save();
 		//! Drop all loaded systems.
 		void RemoveAll();
 
+		//! Scan sd:/apps + usb:/apps for the known GX emulators and (re)build the
+		//! system list with defaults derived from each emulator's settings.xml.
+		//! Replaces any current entries. Caller is expected to Save() afterwards.
+		bool GenerateDefaults();
+
 		u32 Count() const { return SystemList.size(); }
 		const RomSystem * GetSystem(u32 index) const;
+		//! Mutable access for the settings menu. NULL if index out of range.
+		RomSystem * GetSystemMutable(u32 index);
+
+		//! Append a new system with the given (unique) name. Returns its index,
+		//! or -1 if the name is empty or already in use.
+		int AddSystem(const char *name);
+		//! Remove the system at index.
+		void RemoveSystem(u32 index);
+		//! Rename the system at index; fails if newName is empty/duplicate.
+		bool RenameSystem(u32 index, const char *newName);
 
 		//! Match a system by its short name ("snes"), case-insensitive.
 		const RomSystem * GetSystemByName(const char *name) const;
 		//! Find the system whose roms_path is a prefix of the given ROM path.
 		const RomSystem * GetSystemForROM(const char *rompath) const;
 
-	protected:
-		void ParseLine(RomSystem &sys, char *line);
-		void TrimLine(char *dest, const char *src, int size);
+		const std::string & GetConfigPath() const { return ConfigPath; }
 
+	protected:
 		std::string ConfigPath;
 		std::vector<RomSystem> SystemList;
 };

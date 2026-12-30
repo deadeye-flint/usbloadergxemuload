@@ -61,20 +61,20 @@ Phases 1 (analyze/document) and 2 (build setup) are complete:
 - Baseline `boot.dol` not yet tested on hardware (pending next Wii session)
 
 **Phase 3 core is implemented** — the ROM launcher works end-to-end
-(load `roms.conf` → pick ROMs source → ROMs listed with covers → click → launch
+(load `roms.xml` → pick ROMs source → ROMs listed with covers → click → launch
 emulator via argv). Per-step status and all deviations from the original sketch
 are tracked in `docs/HOOKS.md`.
 
 1. ✅ `SettingsEnums.h` — `TYPE_GAME_ROM`, `MODE_ROMS`, `DISP_ROMS`
-2. ✅ `source/settings/CRomConfig.cpp/h` — config parser for `roms.conf` (example: `docs/roms.conf.example`)
+2. ✅ `source/settings/CRomConfig.cpp/h` — `roms.xml` store (pugixml): load/save, add/remove/rename, `GenerateDefaults()` emulator scanner (example: `docs/roms.xml.example`)
 3. ✅ `source/usbloader/GameList.cpp` — `InternalReadROMList()` (lazy-loaded under `MODE_ROMS`)
 4. ✅ `source/homebrewboot/BootROM.cpp/h` — ROM launch via argv
 5. ✅ `source/menu/GameBrowseMenu.cpp` — `OpenClickedGame()` hook, source picker, display-type button + ROM icon
 6. ✅ `source/GUI/LoadCoverImage.cpp` — filename-based cover lookup for ROMs
-7. ✅ startup load of `roms.conf` wired in `source/StartUpProcess.cpp` (fixed path `{ConfigPath}roms.conf`)
+7. ✅ startup load of `roms.xml` wired in `source/StartUpProcess.cpp` (`{ConfigPath}roms.xml`; first-run auto-detect)
+8. ✅ `source/settings/menus/RomSettingsMenu.cpp` — user-managed systems editor (add/remove/rename, per-system paths, effect + built-in/custom icon, banner-cache path, auto-detect)
 
 **Remaining (iteration, not core):**
-- Settings-menu UI to configure the `roms.conf` path (end goal; currently a fixed path)
 - Optional: skip ROMs whose emulator DOL is missing at list-build time
 - Hardware testing on a real Wii
 

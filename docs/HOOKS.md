@@ -31,18 +31,26 @@ the ROM list with no extra filter code.
 
 **File:** `source/settings/CRomConfig.cpp/h`
 
-Parses `roms.conf` (INI-like; `[section]` per system, `dol`/`roms`/`art_path`/
-`icon`/`effect` keys). Produces a `std::vector<RomSystem>`:
+Reads/writes `roms.xml` (pugixml; one `<System>` per system). Produces a
+`std::vector<RomSystem>`:
 ```cpp
 struct RomSystem {
-    char name[32];        // "snes", "nes", …
-    char dol[150];        // path to emulator DOL
-    char roms_path[150];  // root directory of ROMs for this system
-    char art_path[150];   // optional art root override
-    char icon[150];       // optional per-system console icon
-    char effect[16];      // optional channel-icon effect family
+    char name[32];             // unique identity + label ("snes", "nes", …)
+    char dol[150];             // path to emulator DOL
+    char roms_path[150];       // root directory of ROMs for this system
+    char cover_path[150];      // absolute covers folder
+    char screenshot_path[150]; // absolute screenshots folder
+    char logo_path[150];       // absolute logos folder (default: sibling of cover)
+    char effect[16];           // channel-icon effect family: "tv" | "dmg" | ""
+    char icon[150];            // built-in icon id OR custom PNG path
 };
 ```
+
+Beyond `Load()`/`Save()`, `CRomConfig` exposes `AddSystem`/`RemoveSystem`/
+`RenameSystem`/`GetSystemMutable` for the settings menu, and `GenerateDefaults()`
+which scans `sd:/apps` + `usb:/apps` for the known GX emulators and fills defaults
+from each `settings.xml`. `RomIconIsCustom(icon)` distinguishes a built-in id from
+a custom file path.
 
 **Deviation from original sketch:** uses a **global instance** `extern CRomConfig RomConfig;`
 (matching the existing `GameStatistics` / `Settings` convention), **not** the static
@@ -188,7 +196,7 @@ void GameWindow::BootGame(struct discHdr *header)
     if (header->type == TYPE_GAME_ROM)
     {
         if (BootROM(header) < 0)
-            WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check roms.conf and that the emulator DOL exists."), tr("OK"));
+            WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check the ROM settings and that the emulator DOL exists."), tr("OK"));
         return;
     }
     // … existing Wii/GC IOS/cheat/NAND handling
@@ -270,28 +278,28 @@ appear everywhere. Likewise all views show the ROM name because
 
 ---
 
-## 7. Settings persistence / startup load — PARTIAL (fixed path for now)
+## 7. Settings persistence / startup load — IMPLEMENTED
 
-**Current (v1):** `roms.conf` is loaded from a **fixed path** at startup.
+`roms.xml` is loaded from the fixed path `{ConfigPath}roms.xml`, and generated
+there on first run.
 
 **File:** `source/StartUpProcess.cpp` — right after the cached-titles load:
 ```cpp
-char romsConfPath[300];
-snprintf(romsConfPath, sizeof(romsConfPath), "%sroms.conf", Settings.ConfigPath);
-gprintf("\tLoading ROM config...%s\n", RomConfig.Load(romsConfPath) ? "done" : "none");
+char romsXmlPath[300];
+snprintf(romsXmlPath, sizeof(romsXmlPath), "%sroms.xml", Settings.ConfigPath);
+ClearRomArtCache();
+if (RomConfig.Load(romsXmlPath)) { /* done */ }
+else { if (RomConfig.GenerateDefaults()) RomConfig.Save(); } // first-run auto-detect
 ```
 `ConfigPath` is `{BootDevice}/apps/usbloader_gx/` (`CSettings.cpp:47`), so the file
-lives at e.g. `sd:/apps/usbloader_gx/roms.conf`. A missing file is harmless
-(`Load()` returns false, `RomConfig` stays empty — no ROMs listed, app still boots).
+lives at e.g. `sd:/apps/usbloader_gx/roms.xml`. `Load()` sets the config path even
+when the file is absent, so the following `Save()` targets `roms.xml`. A failed
+scan is harmless (`RomConfig` stays empty — no ROMs listed, app still boots).
 
-**Deviation from original sketch:** the planned `CSettings` field `ROMsConfigPath`
-was **not** added yet — the path is hardcoded to keep v1 simple. (The once-planned
-`ROMsCoversPath` is dropped entirely: ROM art is read straight from the emulator's
-own folders, not a loader cover folder — see §6.)
-
-**End goal (not yet done):** make the config path (and cover path) configurable
-from the in-app settings menu, persisted via `CSettings` `Save()`/`Load()` with
-defaults in `SetDefault()`. This is the main remaining iteration.
+**Config-path field:** none added — the path stays fixed at `{ConfigPath}roms.xml`.
+Everything configurable (systems, paths, effect, icon, banner-cache path) is edited
+from Settings → ROM Settings and persisted by `RomConfig.Save()` /
+`Settings.Save()`. This closes the "make the config configurable" iteration.
 
 ---
 
@@ -374,7 +382,7 @@ whole-database downloads that never iterate per game id:
 |------|--------|--------|
 | `settings/SettingsEnums.h` | +`TYPE_GAME_ROM`, `MODE_ROMS`, `DISP_ROMS` | ✅ done |
 | `themes/filelist.h` | +`menu_button_rom(.png/_over.png)` include + resource table rows | ✅ done |
-| `settings/CRomConfig.cpp/h` | **new** — parses `roms.conf`; global instance `RomConfig` | ✅ done |
+| `settings/CRomConfig.cpp/h` | reads/writes `roms.xml` (pugixml); add/remove/rename + `GenerateDefaults()` scanner; global instance `RomConfig` | ✅ done |
 | `usbloader/RomList.cpp/h` | **new** — `RomList` singleton (peer of `GCGames`/`Channels`) owning the ROM `discHdr` list; `LoadROMList()` scan, lazy `GetHeaders()`, `isRomFile()`. `GameList::GetGameListHeaders()` merges it under `MODE_ROMS` | ✅ done |
 | `usbloader/GameList.cpp/h` | ROM ownership **removed** (extracted to `RomList`); `GetGameListHeaders()` queries `RomList::Instance()->GetHeaders()` under `MODE_ROMS` | ✅ done |
 | `homebrewboot/BootROM.cpp/h` | **new** — ROM launch via argv | ✅ done |
@@ -387,10 +395,12 @@ whole-database downloads that never iterate per game id:
 | `xml/GameTDB.cpp/hpp` | +`LoadGameXMLFile()` single-`<game>` sidecar mode (reuses all field getters incl. `GetSynopsis`) | ✅ done |
 | `prompts/gameinfo.cpp` | ROM branch loads `<rom basename>.xml` sidecar instead of `wiitdb.xml` | ✅ done |
 | `menu/GameBrowseMenu.cpp` | region label suppressed for `TYPE_GAME_ROM` (synthetic ID has no region substructure) | ✅ done |
-| `StartUpProcess.cpp` | `RomConfig.Load("{ConfigPath}roms.conf")` at startup (fixed path) | ✅ done |
+| `StartUpProcess.cpp` | `RomConfig.Load("{ConfigPath}roms.xml")` at startup; first-run `GenerateDefaults()`+`Save()` | ✅ done |
 | `usbloader/GetMissingGameFiles.cpp` | skip `TYPE_GAME_ROM` so ROM ids aren't queued for GameTDB cover/disc/banner downloads (§9) | ✅ done |
 | `settings/CSettings.h/cpp` | configurable `ROMsConfigPath` + settings-menu UI | ⬜ pending (end goal) |
-| `banner/RomBannerCache.{h,cpp}` + `CustomBanner`/`OpeningBNR` hooks + `RomSettingsMenu` + `CSettings`/`CustomPathsSM`/`GlobalSettings` | **new** — TPL replay-log cache for composed ROM icons/banners under `RomBNRCachePath`, toggle `CacheRomBNRFiles`, clear-cache button in new ROM Settings menu; see [ROM_BANNER_CACHE.md](ROM_BANNER_CACHE.md) | ✅ implemented + hardware-tested (clear-cache + rendering OK) |
+| `banner/RomBannerCache.{h,cpp}` + `CustomBanner`/`OpeningBNR` hooks + `RomSettingsMenu` + `CSettings`/`CustomPathsSM`/`GlobalSettings` | **new** — TPL replay-log cache for composed ROM icons/banners under `RomBNRCachePath`, toggle `CacheRomBNRFiles`, clear-cache button in the ROM Settings menu; see [ROM_BANNER_CACHE.md](ROM_BANNER_CACHE.md) | ✅ implemented + hardware-tested (clear-cache + rendering OK) |
+| `settings/menus/RomSettingsMenu.{cpp,hpp}` | **reworked** — sectioned dynamic menu: user-managed systems (add/remove/rename, per-system dol/roms/cover/screenshots/logos paths via `BrowseDevice`, effect + built-in/custom icon cycles), banner-cache path/toggle/clear, and "Auto-detect Emulators". Primary editor of `roms.xml` | ✅ done |
+| `settings/menus/CustomPathsSM.cpp` | `RomBNRCachePath` row **removed** (now edited in ROM Settings) | ✅ done |
 | `Makefile` | `source/settings`, `source/usbloader`, `source/homebrewboot` already in `SOURCES`; new `.cpp` files auto-compiled via `wildcard`, no edit needed | ✅ n/a |
 
-Example config committed at `docs/roms.conf.example`.
+Example config committed at `docs/roms.xml.example`.

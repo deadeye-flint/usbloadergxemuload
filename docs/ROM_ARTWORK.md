@@ -61,36 +61,34 @@ pane. Fallbacks are between a pane's own folder, then a sibling art folder, then
 baked default or text (see §6/§7). The removed `RomImageType` setting used to let a
 pane try several folders in a user-chosen order; that is gone.
 
-Plus a **per-system icon** (not per-ROM): a small square PNG **baked into the app**
-at `data/images/icon_system/<system name>.png` (e.g. `snes.png`), keyed by the
-`roms.conf` section name (`RomSystem::name`) and matched case-insensitively via
-`Resources`. Shown as the detail-banner badge (`P_SystemIcon`, §7). It used to be a
-badge on the channel icon loaded from an SD/USB path (the old `roms.conf` `icon`
-key); both were removed.
+Plus a **per-system icon** (not per-ROM): the system's `icon` field, shown as the
+detail-banner badge (`P_SystemIcon`, §7). It is either a **built-in** PNG baked
+into the app at `data/images/icon_system/<icon>.png` (e.g. `snes.png`, matched
+case-insensitively via `Resources`), or a **custom** PNG on SD/USB when `icon`
+holds a path (`RomIconIsCustom()` → `OpeningBNR` loads it with `LoadFileToMem`).
 
 ### Folder resolution — `source/settings/RomArtPaths.cpp`
 
 `GetRomArtFolders(sys)` returns a cached `RomArtFolders {cover, screenshot,
-artwork, logo, title}` (one parse per system). Order:
+artwork, logo, title}` (one entry per system). The folders come straight from the
+system's stored, absolute `cover_path` / `screenshot_path` / `logo_path` (set in
+`roms.xml`); `artwork` and `title` are derived as siblings of the cover folder
+(`.../artwork/`, `.../titles/`).
 
-1. **`{dir(dol)}/settings.xml`** (pugixml): read `coverFolder`,
-   `screenshotsFolder`, `artworkFolder` (relative), made absolute against the
-   device in **`saveDevice`** (`1`→`sd:`, `2`→`usb1:`). `loadDevice`/`loadFolder`
-   are ignored (unstable; ROM location is the `roms` key). Note `saveDevice`
-   tracks the ROM drive because the emulator welds save-device to load-device on
-   autoboot — this is stable and intentional, so following it here resolves to
-   where the emulator actually stored the art. See `docs/LAUNCH.md` →
-   "Why `saveDevice` always follows the ROM drive".
-2. else **`art_path`** (`roms.conf`) with conventional `covers/ screenshots/
-   artwork/` subfolders.
-3. `logo` and `title` are **not** in settings.xml → derived as siblings of the
-   cover folder (`.../logos/`, `.../titles/`).
+Those stored paths are auto-filled once, at **config generation**
+(`CRomConfig::GenerateDefaults`): it parses each emulator's
+`{dir(dol)}/settings.xml` for `coverFolder` / `screenshotsFolder` (made absolute
+against **`saveDevice`**, `1`→`sd:`, `2`→`usb1:`), with `logos` as the cover's
+sibling. `loadDevice`/`loadFolder` seed the `roms` path only (unstable at runtime,
+so stored as a starting default). `saveDevice` tracks the ROM drive because the
+emulator welds save-device to load-device on autoboot — see `docs/LAUNCH.md` →
+"Why `saveDevice` always follows the ROM drive". After generation the user can
+edit any of these in Settings → ROM Settings.
 
-### `roms.conf` keys (`source/settings/CRomConfig.cpp`, `RomSystem`)
+### `roms.xml` fields (`source/settings/CRomConfig.cpp`, `RomSystem`)
 
-`dol`, `roms` (required); `art_path`, `effect` (optional). The system icon is no
-longer a roms.conf key — it's baked per section name (see §2). See
-`docs/roms.conf.example`.
+`name` (unique), `dol`, `roms`, `cover`, `screenshots`, `logos`, `effect`, `icon`.
+See `docs/roms.xml.example`.
 
 **`effect` = channel-icon effect family** (per system). `CreateROMIcon` picks the
 icon template `.bnr` by this key: `tv` → `rom_banner_tv.bnr` (CRT look), `dmg` →
@@ -295,7 +293,7 @@ built-from-scratch layout** (not the stock HBC `HBPic` template) authored by
 | `P_Rating` / `Rating.tpl` (+ `P_RateLabel`, `P_RateLabelBg`) | `pegi_*.png` + board label if rated | panes hidden | PEGI→USK→ESRB priority (see `GetRomBannerMeta`); rating group left-aligned at X=438 |
 | `P_SystemIcon` / `SystemIcon.tpl` (+ `P_SystemIconBG`) | `data/images/icon_system/<system name>.png` (baked, aspect-fit) | both panes hidden | per-system badge @ `(518,262)` 64×64, on a 40%-black backing |
 
-Effect variants (`rom_banner_tv.bnr` / `_dmg.bnr`, chosen by `roms.conf` `effect`)
+Effect variants (`rom_banner_tv.bnr` / `_dmg.bnr`, chosen by the system's `effect`)
 add animated overlay panes (`P_Effect`/`P_Gradient`/`P_Vignette` or
 `P_Grid`/`P_Shimmer`) between the content and the rating UI — see §10.
 
@@ -382,7 +380,7 @@ looks. Each family is a separate template `.bnr` built by `rom_icon_build.py`
 with an extra variant argument; the base sequence (§6) is unchanged, with the
 effect layers inserted **between the screenshot/title and the logo/console**.
 
-**Selection** — `roms.conf` `effect` key (§2). `CreateROMIcon` maps it to a
+**Selection** — the system's `effect` field (§2). `CreateROMIcon` maps it to a
 template (`tv` → `rom_banner_tv.bnr`) and falls back to the base if that variant
 isn't embedded. Pane names are shared across variants, so the C++ fill code is
 identical; only `LoadIcon`'s source file changes.
