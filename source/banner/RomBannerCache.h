@@ -14,6 +14,7 @@
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
+typedef uint64_t u64;
 #else
 #include <gctypes.h>
 #endif
@@ -81,17 +82,24 @@ enum { RBC_TPL_BASE = 0, RBC_TPL_TV = 1, RBC_TPL_DMG = 2 };
 //! Serialize a recorded op list to <path> (an .rbc file). The caller must have
 //! created the containing directory (kept filesystem-util-free so the module is
 //! host-testable). layout/templateId/contentRev are stored in the header and
-//! re-checked on read. Returns false on an I/O error or if the log is too large
-//! (op count must fit a byte). Overwrites any existing file.
+//! re-checked on read. artStamp is an opaque caller-computed signature of the
+//! source art (0 if unused, e.g. the grid icons); it is stored verbatim and
+//! handed back by ReadRomBannerCache for the caller to compare. Returns false on
+//! an I/O error or if the log is too large (op count must fit a byte). Overwrites
+//! any existing file.
 bool WriteRomBannerCache(const char *path, const BannerOpLog &log,
-                         u8 layout, u8 templateId, u8 contentRev);
+                         u8 layout, u8 templateId, u8 contentRev,
+                         u64 artStamp = 0);
 
 //! Load an .rbc file into log. Returns false — a cache MISS — if the file is
 //! absent, malformed, a different format version, or if any of layout /
 //! templateId / contentRev disagree with the want* arguments (the header-guard
-//! invalidation; see §3). On false, log is left empty.
+//! invalidation; see §3). On false, log is left empty. If artStampOut is non-NULL
+//! it receives the stored art signature (so the caller can detect source art that
+//! changed on disk, which the header guard alone would not); set only on success.
 bool ReadRomBannerCache(const char *path, BannerOpLog &log,
-                        u8 wantLayout, u8 wantTemplateId, u8 wantContentRev);
+                        u8 wantLayout, u8 wantTemplateId, u8 wantContentRev,
+                        u64 *artStampOut = NULL);
 
 //! Round-trip self-test: build a TPL from a synthetic texel buffer, re-parse the
 //! header by its documented offsets, and verify every field + the texel payload.

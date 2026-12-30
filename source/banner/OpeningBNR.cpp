@@ -27,6 +27,7 @@ distribution.
 #include <malloc.h>
 #include <stdio.h>
 #include <ctype.h>
+#include <sys/stat.h>
 #include "Channels/channels.h"
 #include "GameCube/GCGames.h"
 #include "libs/libwbfs/gcdisc.h"
@@ -670,6 +671,9 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 
 	CustomBanner *newBanner = new CustomBanner;
 	newBanner->LoadIcon(Resources::GetFile(bnrFile), Resources::GetFileSize(bnrFile));
+	// ROM art renders with nearest-neighbour filtering (native pixel look); every
+	// texture injected below -- and on cache replay -- inherits this.
+	newBanner->SetNearestFilter(true);
 
 	// Cache hit? Replay the stored op log onto the fresh template and skip the
 	// expensive PNG decode/resample below. The templateId + contentRev header
@@ -956,6 +960,91 @@ static u8 *LoadEmulatorIcon(const RomSystem *sys, u32 *size)
 	return data;
 }
 
+// --- ROM detail-banner art staleness stamp ----------------------------------
+// FNV-1a over the on-disk inputs CreateROMBanner reads, folding (present, size,
+// mtime) per file. An in-place art replacement (same path, new bytes) changes the
+// stamp even though the .rbc header guard (id/template/contentRev) still matches,
+// so the detail banner rebuilds. Only the detail banner validates this; the bulk
+// grid icons stay on the manual "Clear ROM Banner Cache" model to keep their
+// compose path stat-free. The folded ints are host-endian but only ever compared
+// Wii-vs-Wii from the same cache, so byte order does not matter.
+static void FnvFold(u64 &h, const void *data, u32 n)
+{
+	const u8 *p = (const u8 *)data;
+	for (u32 i = 0; i < n; ++i) { h ^= p[i]; h *= 0x100000001b3ULL; }
+}
+
+static void FnvFoldFile(u64 &h, const char *path)
+{
+	struct stat st;
+	if (path && path[0] && stat(path, &st) == 0)
+	{
+		u8 present = 1;
+		u32 sz = (u32)st.st_size;
+		u32 mt = (u32)st.st_mtime;
+		FnvFold(h, &present, 1);
+		FnvFold(h, &sz, 4);
+		FnvFold(h, &mt, 4);
+	}
+	else
+	{
+		u8 absent = 0;
+		FnvFold(h, &absent, 1); // record "absent" so a later-added file flips the stamp
+	}
+}
+
+// Keep this set in sync with the files CreateROMBanner actually reads. Baked
+// resources (studio logos, built-in system icons, the default screen) are not
+// stamped: they change only with the app binary, which RBC_CONTENT_REV covers.
+static u64 ComputeRomBannerArtStamp(const discHdr *header, const RomSystem *sys, const RomArtFolders *art)
+{
+	u64 h = 0xcbf29ce484222325ULL; // FNV-1a 64-bit offset basis
+
+	char artName[256];
+	RomArtName(header->path, artName, sizeof(artName));
+	char path[300];
+
+	if (art)
+	{
+		const std::string *folders[4] = { &art->screenshot, &art->cover, &art->title, &art->logo };
+		for (int i = 0; i < 4; ++i)
+		{
+			if (folders[i]->empty())
+			{
+				u8 unset = 0;
+				FnvFold(h, &unset, 1);
+				continue;
+			}
+			snprintf(path, sizeof(path), "%s%s.png", folders[i]->c_str(), artName);
+			FnvFoldFile(h, path);
+		}
+	}
+
+	// Emulator icon.png (same path LoadEmulatorIcon builds).
+	if (sys && sys->dol[0])
+	{
+		snprintf(path, sizeof(path), "%s", sys->dol);
+		char *slash = strrchr(path, '/');
+		if (slash)
+		{
+			slash[1] = '\0';
+			strncat(path, "icon.png", sizeof(path) - strlen(path) - 1);
+			FnvFoldFile(h, path);
+		}
+	}
+
+	// Custom system icon on disk (built-in icons are baked -> covered by contentRev).
+	if (sys && sys->icon[0] && RomIconIsCustom(sys->icon))
+		FnvFoldFile(h, sys->icon);
+
+	// Sidecar drives players / rating / publisher / studio.
+	char sidecar[300];
+	if (RomSidecarPath(header->path, sidecar, sizeof(sidecar)))
+		FnvFoldFile(h, sidecar);
+
+	return h;
+}
+
 CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 {
 	const RomSystem *sys = header ? RomConfig.GetSystemForROM(header->path) : NULL;
@@ -966,14 +1055,28 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 
 	CustomBanner *banner = new CustomBanner;
 	banner->LoadBanner(Resources::GetFile(bnrFile), Resources::GetFileSize(bnrFile));
+	// ROM art renders with nearest-neighbour filtering (native pixel look); every
+	// texture injected below -- and on cache replay -- inherits this.
+	banner->SetNearestFilter(true);
 
-	// Cache hit? Replay onto the fresh template (same design as CreateROMIcon).
+	// Only touch the cache (and stat the art for its stamp) when caching is on.
 	char cachePath[300];
 	bool cacheable = RomBannerCachePath(header, "banner", cachePath, sizeof(cachePath));
+
+	// Content stamp of every on-disk art input this banner reads. The detail banner
+	// is composed one at a time (unlike the bulk grid icons), so it can afford to
+	// stat its art and rebuild when a file was replaced in place -- the header guard
+	// alone wouldn't notice (same id/template/rev). See docs/ROM_BANNER_CACHE.md.
+	u64 artStamp = cacheable ? ComputeRomBannerArtStamp(header, sys, art) : 0;
+
+	// Cache hit? Replay onto the fresh template (same design as CreateROMIcon), but
+	// only while the art stamp still matches -- a mismatch means art changed on disk.
 	if (cacheable)
 	{
 		BannerOpLog log;
-		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV))
+		u64 cachedStamp = 0;
+		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV, &cachedStamp) &&
+		    cachedStamp == artStamp)
 		{
 			banner->ReplayOps(log, false);
 			return banner;
@@ -1152,7 +1255,7 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	{
 		banner->SetRecorder(NULL);
 		CreateSubfolder(Settings.RomBNRCachePath);
-		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV);
+		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV, artStamp);
 	}
 
 	return banner;

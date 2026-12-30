@@ -38,13 +38,19 @@ u32 get_u32(const u8 *p)
 {
 	return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | (u32)p[3];
 }
+u64 get_u64(const u8 *p)
+{
+	u64 v = 0;
+	for (int i = 0; i < 8; ++i) v = (v << 8) | p[i];
+	return v;
+}
 
 const u32 TPL_MAGIC = 0x0020AF30;
 const u32 TPL_DATA_OFF = 64; // 32-aligned; header fields end at 0x38
 
 const u32 RBC_MAGIC = 0x52424331;  // 'RBC1'
-const u16 RBC_VERSION = 1;
-const u32 RBC_HEADER_SIZE = 16;
+const u16 RBC_VERSION = 2;         // v2 added the 8-byte art stamp at offset 0x10
+const u32 RBC_HEADER_SIZE = 24;    // magic..opCount + reserved(0x0A..0x0F) + artStamp(0x10..0x17)
 
 // Append big-endian primitives to a growing byte buffer.
 void aU8(std::vector<u8> &b, u8 v) { b.push_back(v); }
@@ -55,6 +61,10 @@ void aU32(std::vector<u8> &b, u32 v)
 	b.push_back((u8)(v >> 16));
 	b.push_back((u8)(v >> 8));
 	b.push_back((u8)v);
+}
+void aU64(std::vector<u8> &b, u64 v)
+{
+	for (int s = 56; s >= 0; s -= 8) b.push_back((u8)(v >> s));
 }
 void aBytes(std::vector<u8> &b, const u8 *p, u32 n) { b.insert(b.end(), p, p + n); }
 } // namespace
@@ -113,7 +123,8 @@ bool parseTPL(const u8 *tpl, u32 tplLen, int *w, int *h, u8 *fmt,
 }
 
 bool WriteRomBannerCache(const char *path, const BannerOpLog &log,
-                         u8 layout, u8 templateId, u8 contentRev)
+                         u8 layout, u8 templateId, u8 contentRev,
+                         u64 artStamp)
 {
 	if (log.size() > 255)
 		return false; // opCount must fit a byte (ROM icons/banners have ~4-10 ops)
@@ -125,8 +136,9 @@ bool WriteRomBannerCache(const char *path, const BannerOpLog &log,
 	aU8(buf, templateId);
 	aU8(buf, contentRev);
 	aU8(buf, (u8)log.size());
-	while (buf.size() < RBC_HEADER_SIZE) // reserved tail
+	while (buf.size() < 16) // reserved bytes 0x0A..0x0F
 		buf.push_back(0);
+	aU64(buf, artStamp);    // 0x10..0x17 -> buf.size() == RBC_HEADER_SIZE
 
 	for (size_t i = 0; i < log.size(); i++)
 	{
@@ -166,7 +178,8 @@ bool WriteRomBannerCache(const char *path, const BannerOpLog &log,
 }
 
 bool ReadRomBannerCache(const char *path, BannerOpLog &log,
-                        u8 wantLayout, u8 wantTemplateId, u8 wantContentRev)
+                        u8 wantLayout, u8 wantTemplateId, u8 wantContentRev,
+                        u64 *artStampOut)
 {
 	log.clear();
 
@@ -196,6 +209,8 @@ bool ReadRomBannerCache(const char *path, BannerOpLog &log,
 	if (p[0x06] != wantLayout || p[0x07] != wantTemplateId || p[0x08] != wantContentRev)
 		return false;
 	u8 opCount = p[0x09];
+	if (artStampOut)
+		*artStampOut = get_u64(p + 0x10);
 
 	size_t pos = RBC_HEADER_SIZE;
 	#define NEED(n) do { if (pos + (n) > buf.size()) { log.clear(); return false; } } while (0)
@@ -305,10 +320,13 @@ bool RomBannerCacheSelfTest(const char *scratchPath)
 		BannerOp x; x.type = BOP_TEXT; x.name = "T_Gamelogo"; x.text = "Hello World"; in.push_back(x);
 		BannerOp v; v.type = BOP_VIS; v.name = "P_Gamelogo"; v.visible = false; in.push_back(v);
 
-		CHECK(WriteRomBannerCache(scratchPath, in, RBC_LAYOUT_ICON, RBC_TPL_TV, 2), "rbc write");
+		const u64 stamp = 0x0123456789abcdefULL;
+		CHECK(WriteRomBannerCache(scratchPath, in, RBC_LAYOUT_ICON, RBC_TPL_TV, 2, stamp), "rbc write");
 
 		BannerOpLog out;
-		CHECK(ReadRomBannerCache(scratchPath, out, RBC_LAYOUT_ICON, RBC_TPL_TV, 2), "rbc read");
+		u64 outStamp = 0;
+		CHECK(ReadRomBannerCache(scratchPath, out, RBC_LAYOUT_ICON, RBC_TPL_TV, 2, &outStamp), "rbc read");
+		CHECK(outStamp == stamp, "rbc art stamp");
 		CHECK(out.size() == in.size(), "rbc op count");
 		if (out.size() == in.size())
 		{
