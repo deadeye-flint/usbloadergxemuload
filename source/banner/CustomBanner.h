@@ -19,7 +19,7 @@
 
 #include <vector>
 #include "Banner.h"
-#include "RomBannerCache.h"
+#include "BannerRecorder.h"
 
 class CustomBanner : public Banner
 {
@@ -74,20 +74,18 @@ public:
 	//! Show/hide a pane in the icon layout (used to pick image vs fallback text).
 	void SetIconPaneVisible(const char *pane, bool visible);
 
-	//! ROM banner cache (docs/ROM_BANNER_CACHE.md). While a recorder is attached,
-	//! the six lowest-level setters above append a BannerOp to it (all the higher-
-	//! level PngImage helpers funnel through those, so the recording captures the
-	//! post-resample texels, not PNGs). Pass NULL to stop recording.
-	void SetRecorder(BannerOpLog *log) { recorder = log; }
+	//! Attach a recorder (docs/ROM_BANNER_CACHE.md). While set, the low-level
+	//! Set*Texture / Set*Text / Set*PaneVisible setters forward each change to it
+	//! (the higher-level PngImage helpers funnel through those, so a recording
+	//! captures the post-resample texels, not PNGs). Pass NULL to stop. The
+	//! concrete recorder and the replay that consumes it live with the ROM banner
+	//! cache, so this class needs no knowledge of the record format.
+	void SetRecorder(IBannerRecorder *r) { recorder = r; }
 	//! ROM banners inject runtime art that must render with nearest-neighbour
 	//! filtering (native pixel look); every other banner keeps the framework's
 	//! LINEAR default. Set once after Load*; it applies to every texture the
 	//! Set*Texture setters inject (fresh compose and cache replay alike).
 	void SetNearestFilter(bool on) { nearestFilter = on; }
-	//! Replay a recorded op list onto this banner's icon (icon=true) or banner
-	//! layout. TEX ops go through SetIcon/BannerTexture (preserving GX_NEAR); the
-	//! caller must have LoadIcon/LoadBanner'd the matching template first.
-	void ReplayOps(const BannerOpLog &log, bool icon);
 private:
 	u8 *LoadTextureFromPng(const u8 * img, u32 imgSize, int *width, int *height);
 	u8 *LoadTextureFromPngPadded(const u8 * img, u32 imgSize, int targetW, int targetH, int *width, int *height, bool topLeft = false);
@@ -95,16 +93,10 @@ private:
 	u8 *LoadTextureFromPngCroppedNative(const u8 * img, u32 imgSize, int aspectW, int aspectH, int *width, int *height);
 	// text_list now lives in Banner so it swaps with the layouts (see Banner::swap).
 
-	//! Append a BOP_TEX op (TPL-wrapped texels) to the recorder, if attached.
-	void recordTexture(const char *name, const u8 *data, float width, float height, u8 fmt);
-	//! Append a BOP_TEXT / BOP_VIS op to the recorder, if attached.
-	void recordText(const char *name, const char *text);
-	void recordVis(const char *name, bool visible);
-
 	//! When true, Set*Texture inject textures with GX_NEAR filtering (see SetNearestFilter).
 	bool nearestFilter;
-	//! When non-NULL, the lowest-level setters append their op here (see SetRecorder).
-	BannerOpLog *recorder;
+	//! When non-NULL, the setters forward each change to it (see SetRecorder).
+	IBannerRecorder *recorder;
 };
 
 #endif /*CUSTOM_BANNER_H_*/

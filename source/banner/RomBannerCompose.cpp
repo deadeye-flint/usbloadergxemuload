@@ -25,6 +25,94 @@
 #include "OpeningBNR.hpp"
 #include "CustomBanner.h"
 #include "RomBannerCache.h"
+#include "BannerRecorder.h"
+
+namespace {
+
+//! Concrete recorder: turns a CustomBanner's setter calls into a BannerOpLog.
+//! The TPL wrapping of texels (the one step that knows the cache's on-disk
+//! format) lives here, so CustomBanner stays free of any ROM-cache dependency.
+class BannerOpRecorder : public IBannerRecorder
+{
+public:
+	BannerOpLog log;
+
+	void recTexture(const char *name, const u8 *data, float width, float height, u8 fmt)
+	{
+		if(!name || !data)
+			return;
+		u32 texelLen = GX_GetTexBufferSize((u16)width, (u16)height, fmt, GX_FALSE, 0);
+		BannerOp op;
+		op.type = BOP_TEX;
+		op.name = name;
+		op.tpl = buildTPL(data, texelLen, (int)width, (int)height, fmt);
+		log.push_back(op);
+	}
+	void recText(const char *name, const char *text)
+	{
+		if(!name)
+			return;
+		BannerOp op;
+		op.type = BOP_TEXT;
+		op.name = name;
+		op.text = text ? text : "";
+		log.push_back(op);
+	}
+	void recVis(const char *name, bool visible)
+	{
+		if(!name)
+			return;
+		BannerOp op;
+		op.type = BOP_VIS;
+		op.name = name;
+		op.visible = visible;
+		log.push_back(op);
+	}
+};
+
+//! Replay a recorded op list onto a freshly-templated banner. TEX ops are parsed
+//! back to texels and re-applied through the same Set*Texture path as the live
+//! composition, so the banner's GX_NEAR filtering is preserved. No recorder is
+//! attached during replay, so these setter calls don't re-record.
+void ReplayBannerOps(CustomBanner &banner, const BannerOpLog &log, bool icon)
+{
+	for(size_t i = 0; i < log.size(); i++)
+	{
+		const BannerOp &op = log[i];
+		switch(op.type)
+		{
+		case BOP_TEX:
+		{
+			int w = 0, h = 0;
+			u8 fmt = 0;
+			const u8 *texels = NULL;
+			u32 texelLen = 0;
+			if(op.tpl.empty() ||
+			   !parseTPL(&op.tpl[0], (u32)op.tpl.size(), &w, &h, &fmt, &texels, &texelLen))
+				break;
+			if(icon)
+				banner.SetIconTexture(op.name.c_str(), texels, (float)w, (float)h, fmt);
+			else
+				banner.SetBannerTexture(op.name.c_str(), texels, (float)w, (float)h, fmt);
+			break;
+		}
+		case BOP_TEXT:
+			if(icon)
+				banner.SetIconText(op.name.c_str(), op.text.c_str());
+			else
+				banner.SetBannerText(op.name.c_str(), op.text.c_str());
+			break;
+		case BOP_VIS:
+			if(icon)
+				banner.SetIconPaneVisible(op.name.c_str(), op.visible);
+			else
+				banner.SetBannerPaneVisible(op.name.c_str(), op.visible);
+			break;
+		}
+	}
+}
+
+} // namespace
 
 //! Fill a named icon texture with one opaque colour. GX_TF_RGBA8 is tiled in
 //! 4x4 blocks (16 AR pairs then 16 GB pairs); for a solid colour a single tile
@@ -195,13 +283,13 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 		BannerOpLog log;
 		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_ICON, templateId, RBC_CONTENT_REV))
 		{
-			newBanner->ReplayOps(log, true);
+			ReplayBannerOps(*newBanner, log, true);
 			return newBanner;
 		}
 	}
 
 	// Miss: record the composition so it can be cached at the end.
-	BannerOpLog rec;
+	BannerOpRecorder rec;
 	if (cacheable)
 		newBanner->SetRecorder(&rec);
 
@@ -314,7 +402,7 @@ CustomBanner *OpeningBNR::CreateROMIcon(const discHdr *header)
 	{
 		newBanner->SetRecorder(NULL);
 		CreateSubfolder(Settings.RomBNRCachePath);
-		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_ICON, templateId, RBC_CONTENT_REV);
+		WriteRomBannerCache(cachePath, rec.log, RBC_LAYOUT_ICON, templateId, RBC_CONTENT_REV);
 	}
 
 	return newBanner;
@@ -587,12 +675,12 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 		if (ReadRomBannerCache(cachePath, log, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV, &cachedStamp) &&
 		    cachedStamp == artStamp)
 		{
-			banner->ReplayOps(log, false);
+			ReplayBannerOps(*banner, log, false);
 			return banner;
 		}
 	}
 
-	BannerOpLog rec;
+	BannerOpRecorder rec;
 	if (cacheable)
 		banner->SetRecorder(&rec);
 
@@ -764,7 +852,7 @@ CustomBanner *OpeningBNR::CreateROMBanner(const discHdr *header)
 	{
 		banner->SetRecorder(NULL);
 		CreateSubfolder(Settings.RomBNRCachePath);
-		WriteRomBannerCache(cachePath, rec, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV, artStamp);
+		WriteRomBannerCache(cachePath, rec.log, RBC_LAYOUT_BANNER, templateId, RBC_CONTENT_REV, artStamp);
 	}
 
 	return banner;

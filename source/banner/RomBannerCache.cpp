@@ -303,7 +303,7 @@ bool RomBannerCacheSelfTest(const char *scratchPath)
 
 	CHECK(memcmp(p + dataOff, texels, texelLen) == 0, "texel payload");
 
-	// And via parseTPL (the path ReplayOps uses).
+	// And via parseTPL (the path ReplayBannerOps uses).
 	int pw = 0, ph = 0;
 	u8 pfmt = 0;
 	const u8 *ptex = NULL;
