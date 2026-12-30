@@ -114,8 +114,20 @@ void CheckboxPrompt::AddCheckBox(const char *text, bool twoLines)
 		}
 		else if(size == 4)
 		{
-			Checkbox[size]->SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
-			Checkbox[size]->SetPosition(80, -108);
+			// twoLines = the game-sources prompt (ShowSelectGames): the 5th box sits
+			// bottom-left under boxes 0/1. A single-line 5-box prompt (Cover Download)
+			// keeps the original right-column slot, else box 4 would land on box 2 at
+			// (80, -108).
+			if(twoLines)
+			{
+				Checkbox[size]->SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
+				Checkbox[size]->SetPosition(80, -108);
+			}
+			else
+			{
+				Checkbox[size]->SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
+				Checkbox[size]->SetPosition(-210, -150);
+			}
 		}
 		else if(size == 5)
 		{
@@ -155,8 +167,18 @@ void CheckboxPrompt::AddCheckBox(const char *text, bool twoLines)
 		}
 		else if(size == 4)
 		{
-			Checkbox[size]->SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
-			Checkbox[size]->SetPosition(40, -108);
+			// See the widescreen branch above: single-line 5-box prompts keep the
+			// original right-column slot so box 4 doesn't collide with box 2.
+			if(twoLines)
+			{
+				Checkbox[size]->SetAlignment(ALIGN_LEFT, ALIGN_BOTTOM);
+				Checkbox[size]->SetPosition(40, -108);
+			}
+			else
+			{
+				Checkbox[size]->SetAlignment(ALIGN_RIGHT, ALIGN_BOTTOM);
+				Checkbox[size]->SetPosition(-210, -150);
+			}
 		}
 		else if(size == 5)
 		{

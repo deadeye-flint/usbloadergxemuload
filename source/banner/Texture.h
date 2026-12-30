@@ -42,8 +42,10 @@ public:
 	const std::string &getName() const { return name; }
 	void setName(const std::string& _name) { name = _name; }
 
-	// load custom data into the texture object
-	void LoadTextureData(const u8 *data, u16 width, u16 height, u8 fmt);
+	// load custom data into the texture object. nearest=true forces GX_NEAR
+	// filtering (native pixel look for runtime-injected ROM art); the default
+	// keeps the framework's GX_LINEAR for every other banner.
+	void LoadTextureData(const u8 *data, u16 width, u16 height, u8 fmt, bool nearest = false);
 
 	void Apply(u8 &tlutName, u8 map_id, u8 wrap_s, u8 wrap_t) const;
 private:

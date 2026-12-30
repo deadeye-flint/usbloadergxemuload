@@ -101,7 +101,7 @@ void Texture::Load(const u8 *file )
 }
 
 //! This function is to load custom texture data and replace the original one.
-void Texture::LoadTextureData(const u8 *data, u16 width, u16 height, u8 fmt)
+void Texture::LoadTextureData(const u8 *data, u16 width, u16 height, u8 fmt, bool nearest)
 {
 	if(texture_data)
 		free(texture_data);
@@ -123,8 +123,10 @@ void Texture::LoadTextureData(const u8 *data, u16 width, u16 height, u8 fmt)
 	GX_InitTexObj(&texobj, texture_data, width, height, fmt, 0, 0, GX_FALSE);
 	// GX_InitTexObj defaults both filters to GX_LINEAR, which bilinearly smooths
 	// runtime-injected art (e.g. ROM screenshots) when GX scales it up to the pane.
-	// Force nearest-neighbour to preserve the native pixel look.
-	GX_InitTexObjFilterMode(&texobj, GX_NEAR, GX_NEAR);
+	// ROM banners pass nearest=true to preserve the native pixel look; every other
+	// banner keeps the framework's LINEAR default (unchanged behaviour).
+	if(nearest)
+		GX_InitTexObjFilterMode(&texobj, GX_NEAR, GX_NEAR);
 }
 
 void Texture::Apply(u8 &tlutName, u8 map_id, u8 wrap_s, u8 wrap_t) const

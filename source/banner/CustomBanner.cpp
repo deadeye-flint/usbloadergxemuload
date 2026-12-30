@@ -22,7 +22,7 @@
 
 
 CustomBanner::CustomBanner()
-	: recorder(NULL)
+	: nearestFilter(false), recorder(NULL)
 {
 }
 
@@ -118,7 +118,7 @@ void CustomBanner::SetBannerTexture(const char *tex_name, const u8 *data, float 
 
 	Texture *texture = layout_banner->FindTexture( tex_name );
 	if(texture != NULL && data != NULL) {
-		texture->LoadTextureData(data, width, height, fmt);
+		texture->LoadTextureData(data, width, height, fmt, nearestFilter);
 		recordTexture(tex_name, data, width, height, fmt);
 	}
 }
@@ -187,7 +187,7 @@ void CustomBanner::SetIconTexture(const char *tex_name, const u8 *data, float wi
 
 	Texture *texture = layout_icon->FindTexture( tex_name );
 	if(texture != NULL && data != NULL) {
-		texture->LoadTextureData(data, width, height, fmt);
+		texture->LoadTextureData(data, width, height, fmt, nearestFilter);
 		recordTexture(tex_name, data, width, height, fmt);
 	}
 }

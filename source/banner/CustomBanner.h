@@ -79,6 +79,11 @@ public:
 	//! level PngImage helpers funnel through those, so the recording captures the
 	//! post-resample texels, not PNGs). Pass NULL to stop recording.
 	void SetRecorder(BannerOpLog *log) { recorder = log; }
+	//! ROM banners inject runtime art that must render with nearest-neighbour
+	//! filtering (native pixel look); every other banner keeps the framework's
+	//! LINEAR default. Set once after Load*; it applies to every texture the
+	//! Set*Texture setters inject (fresh compose and cache replay alike).
+	void SetNearestFilter(bool on) { nearestFilter = on; }
 	//! Replay a recorded op list onto this banner's icon (icon=true) or banner
 	//! layout. TEX ops go through SetIcon/BannerTexture (preserving GX_NEAR); the
 	//! caller must have LoadIcon/LoadBanner'd the matching template first.
@@ -96,6 +101,8 @@ private:
 	void recordText(const char *name, const char *text);
 	void recordVis(const char *name, bool visible);
 
+	//! When true, Set*Texture inject textures with GX_NEAR filtering (see SetNearestFilter).
+	bool nearestFilter;
 	//! When non-NULL, the lowest-level setters append their op here (see SetRecorder).
 	BannerOpLog *recorder;
 };
