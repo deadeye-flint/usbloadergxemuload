@@ -391,6 +391,12 @@ const RomSystem * CRomConfig::GetSystemForROM(const char *rompath) const
 	if (!rompath)
 		return NULL;
 
+	// Longest-prefix match: if a user configures nested roms_paths (e.g. a parent
+	// "usb:/roms/" and a child "usb:/roms/nes/"), a ROM under the child must resolve
+	// to the child, not whichever system happens to come first in the list.
+	const RomSystem *best = NULL;
+	size_t bestLen = 0;
+
 	for (u32 i = 0; i < SystemList.size(); ++i)
 	{
 		const char *base = SystemList[i].roms_path;
@@ -403,9 +409,13 @@ const RomSystem * CRomConfig::GetSystemForROM(const char *rompath) const
 			len--;
 
 		if (strncasecmp(rompath, base, len) == 0 &&
-		    (rompath[len] == '/' || rompath[len] == '\0'))
-			return &SystemList[i];
+		    (rompath[len] == '/' || rompath[len] == '\0') &&
+		    len > bestLen)
+		{
+			best = &SystemList[i];
+			bestLen = len;
+		}
 	}
 
-	return NULL;
+	return best;
 }

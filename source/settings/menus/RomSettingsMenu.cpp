@@ -117,7 +117,10 @@ void RomSettingsMenu::SetOptionValues()
 				break;
 
 			case ROW_CACHE_TOGGLE:
-				Options->SetValue(i, "%s", tr(OnOffText[Settings.CacheRomBNRFiles]));
+				// Guard the array index: a hand-edited config could hold a value
+				// outside [0,1]; any nonzero reads as ON. (A real toggle self-heals
+				// via the MAX_ON_OFF wrap in GetMenuInternal.)
+				Options->SetValue(i, "%s", tr(OnOffText[Settings.CacheRomBNRFiles ? 1 : 0]));
 				break;
 
 			case ROW_SYS_NAME:
