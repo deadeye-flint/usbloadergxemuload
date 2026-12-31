@@ -87,7 +87,7 @@ static int InternalShowGameInfo(struct discHdr *header)
 	if (header->type == TYPE_GAME_ROM)
 	{
 		// Emulated ROMs have no entry in wiitdb.xml; their metadata lives in a
-		// per-ROM sidecar ("<rom basename>.xml") next to the ROM.
+		// per-ROM sidecar ("<basename>.xml") in the system's metadata folder.
 		char xmlpath[300];
 		if (!RomSidecarPath(header->path, xmlpath, sizeof(xmlpath)) ||
 			!XML_DB.LoadGameXMLFile(xmlpath))

@@ -30,8 +30,9 @@ void crc_to_game_id(u32 crc, char *out);
 //! "NES\x1a"); all other systems hash clean. Returns 0xFFFFFFFF on error.
 u32 RomComputeCRC(const char *rompath);
 
-//! Build the sidecar path for a ROM ("<dir>/<basename>.xml"). Returns false if
-//! it would not fit.
+//! Build the sidecar path for a ROM: "<meta_path>/<basename>.xml", where
+//! meta_path is the ROM's system metadata folder (default sibling "<roms>-meta").
+//! Returns false if it would not fit.
 bool RomSidecarPath(const char *rompath, char *out, size_t outsz);
 
 //! Art-lookup key for a ROM: the bare filename without directory or extension.
