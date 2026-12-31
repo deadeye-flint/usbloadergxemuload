@@ -11,7 +11,8 @@
       emulators (snes9xgx, fceugx, vbagx, genplus-gx) and generates this file.
       Defaults come from each emulator's settings.xml, except Genesis Plus GX,
       which has none: it uses its hardcoded top-level "genplus" data folder
-      (snaps/<md|ms|gg> screenshots, roms/<system>, mirrored covers/ & logos/).
+      (snaps/<md|ms|gg> screenshots, roms/<system>, mirrored covers/, logos/
+      & titles/).
     * Settings -> ROM Settings is the primary editor: add/remove systems, edit
       every per-system path, choose the effect and channel icon. Saving there
       rewrites this file, so hand-added XML comments are NOT preserved.
@@ -24,9 +25,16 @@
     dol          Full path to the emulator DOL launched for this system.
     roms         Root directory scanned for ROM files (a starting default only;
                  edit per system — each system needs a distinct, non-nested dir).
+    meta         Folder holding the per-ROM sidecar XML (game id + metadata).
+                 Default: a sibling of the ROM folder named "<romfolder>-meta"
+                 (e.g. roms usb1:/roms/gba/ -> meta usb1:/roms/gba-meta/). Omit
+                 the element to accept that default.
     cover        Absolute covers/ folder (box art).
     screenshots  Absolute screenshots/ folder.
     logos        Absolute logos/ folder (default: sibling of the cover folder).
+    titles       Absolute title-screens/ folder (default: sibling of the cover
+                 folder; for Genesis Plus GX the same md|ms|gg leaf as covers).
+                 Omit the element to accept that default.
     effect       Channel-icon effect family:
                    tv   — CRT look (static + scrolling gradient + vignette)
                    dmg  — dot-matrix/LCD grid overlay (handhelds)
@@ -41,9 +49,11 @@
   <System name="snes">
     <dol>sd:/apps/snes9xgx/boot.dol</dol>
     <roms>usb1:/roms/snes/</roms>
+    <meta>usb1:/roms/snes-meta/</meta>
     <cover>sd:/snes9xgx/covers/</cover>
     <screenshots>sd:/snes9xgx/screenshots/</screenshots>
     <logos>sd:/snes9xgx/logos/</logos>
+    <titles>sd:/snes9xgx/titles/</titles>
     <effect>tv</effect>
     <icon>snes</icon>
   </System>
@@ -51,9 +61,11 @@
   <System name="nes">
     <dol>sd:/apps/fceugx/boot.dol</dol>
     <roms>usb1:/roms/nes/</roms>
+    <meta>usb1:/roms/nes-meta/</meta>
     <cover>sd:/fceugx/covers/</cover>
     <screenshots>sd:/fceugx/screenshots/</screenshots>
     <logos>sd:/fceugx/logos/</logos>
+    <titles>sd:/fceugx/titles/</titles>
     <effect>tv</effect>
     <icon>nes</icon>
   </System>
@@ -63,9 +75,11 @@
   <System name="gba">
     <dol>sd:/apps/vbagx/boot.dol</dol>
     <roms>usb1:/roms/gba/</roms>
+    <meta>usb1:/roms/gba-meta/</meta>
     <cover>sd:/vbagx/covers/</cover>
     <screenshots>sd:/vbagx/screenshots/</screenshots>
     <logos>sd:/vbagx/logos/</logos>
+    <titles>sd:/vbagx/titles/</titles>
     <effect>dmg</effect>
     <icon>gba</icon>
   </System>
@@ -73,14 +87,17 @@
   <!-- Genesis Plus GX serves genesis / mastersystem / gamegear. It has no
        settings.xml: all data lives in a top-level genplus/ folder (which may be
        on a different device than the app dir genplus-gx), and screenshots are
-       hardcoded to snaps/<md|ms|gg>. Covers/logos don't exist in the emulator,
-       so the loader mirrors the same leaf under invented covers/ and logos/. -->
+       hardcoded to snaps/<md|ms|gg>. Covers/logos/titles don't exist in the
+       emulator, so the loader mirrors the same leaf under invented covers/,
+       logos/ and titles/. -->
   <System name="genesis">
     <dol>sd:/apps/genplus-gx/boot.dol</dol>
     <roms>sd:/genplus/roms/genesis/</roms>
+    <meta>sd:/genplus/roms/genesis-meta/</meta>
     <cover>sd:/genplus/covers/md/</cover>
     <screenshots>sd:/genplus/snaps/md/</screenshots>
     <logos>sd:/genplus/logos/md/</logos>
+    <titles>sd:/genplus/titles/md/</titles>
     <effect>tv</effect>
     <!-- Example of a custom channel icon instead of a built-in id: -->
     <icon>sd:/apps/usbloader_gx/icons/genesis_custom.png</icon>

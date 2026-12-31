@@ -22,8 +22,9 @@ static void EnsureSlash(std::string &s)
 //! Build the art folders from the system's stored, absolute paths. The folders
 //! are resolved once at config-generation time (CRomConfig::GenerateDefaults
 //! reads the emulator's settings.xml) and edited in the ROM settings menu, so
-//! here we just take cover/screenshot/logo verbatim and derive artwork/title as
-//! siblings of the cover folder for continuity.
+//! here we just take cover/screenshot/logo/title verbatim. Artwork has no
+//! configured path, so it is derived as a sibling of the cover folder; a system
+//! whose title path is unset falls back to the same cover-sibling default.
 const RomArtFolders & GetRomArtFolders(const RomSystem *sys)
 {
 	static RomArtFolders empty;
@@ -40,12 +41,15 @@ const RomArtFolders & GetRomArtFolders(const RomSystem *sys)
 	folders.cover      = sys->cover_path;
 	folders.screenshot = sys->screenshot_path;
 	folders.logo       = sys->logo_path;
+	folders.title      = sys->title_path;
 	EnsureSlash(folders.cover);
 	EnsureSlash(folders.screenshot);
 	EnsureSlash(folders.logo);
+	EnsureSlash(folders.title);
 
-	// Artwork and title folders are not configured separately: derive them as
-	// siblings of the cover folder (e.g. <emu>/covers/ -> <emu>/artwork/).
+	// Artwork has no configured path, so derive it as a sibling of the cover
+	// folder (e.g. <emu>/covers/ -> <emu>/artwork/). A config that predates the
+	// configurable title path (empty title) falls back to the same sibling rule.
 	if (!folders.cover.empty())
 	{
 		std::string c = folders.cover;
@@ -55,7 +59,8 @@ const RomArtFolders & GetRomArtFolders(const RomSystem *sys)
 		if (slash != std::string::npos)
 		{
 			folders.artwork = c.substr(0, slash + 1) + "artwork/";
-			folders.title   = c.substr(0, slash + 1) + "titles/";
+			if (folders.title.empty())
+				folders.title = c.substr(0, slash + 1) + "titles/";
 		}
 	}
 

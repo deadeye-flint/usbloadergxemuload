@@ -79,9 +79,11 @@ void RomSettingsMenu::BuildOptions()
 		AddRow(ROW_SYS_NAME,       (int)i, tr("Name"));
 		AddRow(ROW_SYS_DOL,        (int)i, tr("Emulator DOL"));
 		AddRow(ROW_SYS_ROMS,       (int)i, tr("ROMs Path"));
+		AddRow(ROW_SYS_META,       (int)i, tr("Metadata Folder"));
 		AddRow(ROW_SYS_COVER,      (int)i, tr("Cover Folder"));
 		AddRow(ROW_SYS_SCREENSHOT, (int)i, tr("Screenshots Folder"));
 		AddRow(ROW_SYS_LOGO,       (int)i, tr("Logos Folder"));
+		AddRow(ROW_SYS_TITLE,      (int)i, tr("Titles Folder"));
 		AddRow(ROW_SYS_EFFECT,     (int)i, tr("Effect"));
 		AddRow(ROW_SYS_ICON,       (int)i, tr("Icon"));
 		AddRow(ROW_SYS_REMOVE,     (int)i, tr("Remove System"));
@@ -132,6 +134,9 @@ void RomSettingsMenu::SetOptionValues()
 			case ROW_SYS_ROMS:
 				Options->SetValue(i, "%s", (sys && sys->roms_path[0]) ? sys->roms_path : tr("(not set)"));
 				break;
+			case ROW_SYS_META:
+				Options->SetValue(i, "%s", (sys && sys->meta_path[0]) ? sys->meta_path : tr("(not set)"));
+				break;
 			case ROW_SYS_COVER:
 				Options->SetValue(i, "%s", (sys && sys->cover_path[0]) ? sys->cover_path : tr("(not set)"));
 				break;
@@ -140,6 +145,9 @@ void RomSettingsMenu::SetOptionValues()
 				break;
 			case ROW_SYS_LOGO:
 				Options->SetValue(i, "%s", (sys && sys->logo_path[0]) ? sys->logo_path : tr("(not set)"));
+				break;
+			case ROW_SYS_TITLE:
+				Options->SetValue(i, "%s", (sys && sys->title_path[0]) ? sys->title_path : tr("(not set)"));
 				break;
 			case ROW_SYS_EFFECT:
 				Options->SetValue(i, "%s", (sys && sys->effect[0]) ? sys->effect : tr("none"));
@@ -300,6 +308,11 @@ int RomSettingsMenu::GetMenuInternal()
 				RomConfig.Save();
 			break;
 
+		case ROW_SYS_META:
+			if (sys && BrowseFor(sys->meta_path, sizeof(sys->meta_path), true) == 1)
+				RomConfig.Save();
+			break;
+
 		case ROW_SYS_COVER:
 			if (sys && BrowseFor(sys->cover_path, sizeof(sys->cover_path), true) == 1)
 			{
@@ -318,6 +331,14 @@ int RomSettingsMenu::GetMenuInternal()
 
 		case ROW_SYS_LOGO:
 			if (sys && BrowseFor(sys->logo_path, sizeof(sys->logo_path), true) == 1)
+			{
+				RomConfig.Save();
+				InvalidateRomBanners();
+			}
+			break;
+
+		case ROW_SYS_TITLE:
+			if (sys && BrowseFor(sys->title_path, sizeof(sys->title_path), true) == 1)
 			{
 				RomConfig.Save();
 				InvalidateRomBanners();

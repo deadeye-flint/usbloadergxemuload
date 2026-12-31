@@ -16,9 +16,11 @@ typedef struct _RomSystem
 	char name[32];            // "snes", "nes", ... (unique identity + label)
 	char dol[150];            // path to emulator DOL
 	char roms_path[150];      // root directory of ROMs for this system
+	char meta_path[150];      // per-ROM sidecar XML folder (default: sibling "<roms>-meta")
 	char cover_path[150];     // absolute covers folder
 	char screenshot_path[150];// absolute screenshots folder
 	char logo_path[150];      // absolute logos folder (default: sibling of cover)
+	char title_path[150];     // absolute title-screens folder (default: sibling of cover)
 	char effect[16];          // channel-icon effect family: "tv" | "dmg" | "" (base)
 	char icon[150];           // built-in icon id ("snes") OR a file path (custom)
 } RomSystem;

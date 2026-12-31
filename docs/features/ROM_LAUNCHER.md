@@ -46,9 +46,11 @@ system:
   <System name="snes">
     <dol>sd:/apps/snes9xgx/boot.dol</dol>
     <roms>usb1:/roms/snes/</roms>
+    <meta>usb1:/roms/snes-meta/</meta>
     <cover>sd:/snes9xgx/covers/</cover>
     <screenshots>sd:/snes9xgx/screenshots/</screenshots>
     <logos>sd:/snes9xgx/logos/</logos>
+    <titles>sd:/snes9xgx/titles/</titles>
     <effect>tv</effect>
     <icon>snes</icon>
   </System>
@@ -62,9 +64,11 @@ char name[32];             // UNIQUE identity + label (menu header, banner fallb
                            //   keys the RomArtPaths folder cache). NOT the game id.
 char dol[150];             // emulator DOL to launch
 char roms_path[150];       // root dir scanned for this system's ROMs
+char meta_path[150];       // per-ROM sidecar XML folder (default: sibling "<roms>-meta")
 char cover_path[150];      // absolute covers/ folder (box art)
 char screenshot_path[150]; // absolute screenshots/ folder
 char logo_path[150];       // absolute logos/ folder (default: sibling of cover)
+char title_path[150];      // absolute title-screens/ folder (default: sibling of cover)
 char effect[16];           // channel-icon effect family: "tv" | "dmg" | "" (base)
 char icon[150];            // built-in id ("snes") OR a custom PNG path
 ```
@@ -90,7 +94,7 @@ when the same emulator is installed on several. Two path strategies, by emulator
 
 - **`settings.xml` emulators** (`snes9xgx`, `fceugx`, `vbagx`): `coverFolder` /
   `screenshotsFolder` are made absolute against the emulator's **`saveDevice`**
-  (`1`→`sd:`, `2`→`usb1:`), `logos` as the cover's sibling, and
+  (`1`→`sd:`, `2`→`usb1:`), `logos` and `titles` as the cover's siblings, and
   `loadDevice`/`loadFolder` seed the `roms` path. `saveDevice` is used because the
   emulator welds save-device to load-device on autoboot — see §5.
 - **Genesis Plus GX** (`genplus-gx`) has no `settings.xml`; it keeps a top-level
@@ -99,8 +103,9 @@ when the same emulator is installed on several. Two path strategies, by emulator
   across devices (loader-first, falling back to the app's own device). Its layout is
   hardcoded: screenshots → `genplus/snaps/<leaf>/` (`md`/`ms`/`gg` for
   genesis/mastersystem/gamegear), ROMs → `genplus/roms/<system>/`, and — since the
-  emulator has no cover/logo concept — covers/logos mirror the same leaf under
-  invented `genplus/covers/<leaf>/` and `genplus/logos/<leaf>/`. Its `config.ini` is
+  emulator has no cover/logo/title concept — covers/logos/titles mirror the same leaf
+  under invented `genplus/covers/<leaf>/`, `genplus/logos/<leaf>/` and
+  `genplus/titles/<leaf>/`. Its `config.ini` is
   only a presence marker (used to find the data device); it is never parsed.
 
 Then it `Save()`s.
@@ -267,8 +272,9 @@ actually wrote it. The loader only ever *reads* `saveDevice`, never writes
 the **primary editor** of `roms.xml` — a sectioned dynamic menu:
 
 - user-managed systems: add / remove / rename, and per-system `dol` / `roms` /
-  `cover` / `screenshots` / `logos` paths via `BrowseDevice`, plus the `effect` and
-  built-in/custom `icon` cycles;
+  `meta` / `cover` / `screenshots` / `logos` / `titles` paths via `BrowseDevice`, plus the
+  `effect` and built-in/custom `icon` cycles (`meta` is the per-ROM sidecar-XML
+  folder — see [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md) §2);
 - "Auto-detect Emulators" → re-run `GenerateDefaults()`;
 - banner-cache controls: path, "Cache ROM banners" toggle (`Settings.CacheRomBNRFiles`),
   and "Clear ROM banner cache" (see [ROM_BANNER_CACHE.md](ROM_BANNER_CACHE.md)).

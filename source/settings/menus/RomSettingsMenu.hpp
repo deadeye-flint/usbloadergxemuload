@@ -30,9 +30,11 @@ class RomSettingsMenu : public SettingsMenu
 			ROW_SYS_NAME,
 			ROW_SYS_DOL,
 			ROW_SYS_ROMS,
+			ROW_SYS_META,
 			ROW_SYS_COVER,
 			ROW_SYS_SCREENSHOT,
 			ROW_SYS_LOGO,
+			ROW_SYS_TITLE,
 			ROW_SYS_EFFECT,
 			ROW_SYS_ICON,
 			ROW_SYS_REMOVE

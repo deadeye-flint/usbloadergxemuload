@@ -64,6 +64,23 @@ static void StripTrailingSlash(std::string &s)
 		s.erase(s.size() - 1);
 }
 
+//! Default metadata folder for a ROM path: a sibling of the ROM folder named
+//! "<romfolder>-meta" (e.g. "usb1:/roms/gba/" -> "usb1:/roms/gba-meta/"). Empty
+//! out when roms_path is empty.
+static void DefaultMetaPath(const char *roms_path, char *out, size_t outsz)
+{
+	if (outsz == 0)
+		return;
+	out[0] = '\0';
+	if (!roms_path || roms_path[0] == '\0')
+		return;
+
+	std::string s = roms_path;
+	StripTrailingSlash(s);
+	s += "-meta/";
+	snprintf(out, outsz, "%s", s.c_str());
+}
+
 //! Collect every <setting name=".." value=".."> descendant into out, name
 //! lower-cased. The GX emulators nest these under <file><section>..., so recurse.
 static void CollectSettings(const pugi::xml_node &node, std::map<std::string, std::string> &out)
@@ -116,11 +133,18 @@ bool CRomConfig::Load(const char *path)
 
 		snprintf(sys.dol,             sizeof(sys.dol),             "%s", node.child("dol").text().as_string(""));
 		snprintf(sys.roms_path,       sizeof(sys.roms_path),       "%s", node.child("roms").text().as_string(""));
+		snprintf(sys.meta_path,       sizeof(sys.meta_path),       "%s", node.child("meta").text().as_string(""));
 		snprintf(sys.cover_path,      sizeof(sys.cover_path),      "%s", node.child("cover").text().as_string(""));
 		snprintf(sys.screenshot_path, sizeof(sys.screenshot_path), "%s", node.child("screenshots").text().as_string(""));
 		snprintf(sys.logo_path,       sizeof(sys.logo_path),       "%s", node.child("logos").text().as_string(""));
+		snprintf(sys.title_path,      sizeof(sys.title_path),      "%s", node.child("titles").text().as_string(""));
 		snprintf(sys.effect,          sizeof(sys.effect),          "%s", node.child("effect").text().as_string(""));
 		snprintf(sys.icon,            sizeof(sys.icon),            "%s", node.child("icon").text().as_string(""));
+
+		// Self-populate the metadata folder for configs predating <meta> (and
+		// hand-edits that omit it) so it is always concrete from here on.
+		if (sys.meta_path[0] == '\0')
+			DefaultMetaPath(sys.roms_path, sys.meta_path, sizeof(sys.meta_path));
 
 		SystemList.push_back(sys);
 	}
@@ -155,9 +179,11 @@ bool CRomConfig::Save()
 		node.append_attribute("name") = sys.name;
 		node.append_child("dol").append_child(pugi::node_pcdata).set_value(sys.dol);
 		node.append_child("roms").append_child(pugi::node_pcdata).set_value(sys.roms_path);
+		node.append_child("meta").append_child(pugi::node_pcdata).set_value(sys.meta_path);
 		node.append_child("cover").append_child(pugi::node_pcdata).set_value(sys.cover_path);
 		node.append_child("screenshots").append_child(pugi::node_pcdata).set_value(sys.screenshot_path);
 		node.append_child("logos").append_child(pugi::node_pcdata).set_value(sys.logo_path);
+		node.append_child("titles").append_child(pugi::node_pcdata).set_value(sys.title_path);
 		node.append_child("effect").append_child(pugi::node_pcdata).set_value(sys.effect);
 		node.append_child("icon").append_child(pugi::node_pcdata).set_value(sys.icon);
 	}
@@ -322,13 +348,15 @@ bool CRomConfig::GenerateDefaults()
 					// ROMs: one subfolder per system under the data folder, keyed
 					// by the full system name (genplus has no ROM folder of its own).
 					snprintf(sys.roms_path, sizeof(sys.roms_path), "%sroms/%s/", base.c_str(), ks.name);
+					DefaultMetaPath(sys.roms_path, sys.meta_path, sizeof(sys.meta_path));
 
 					// Screenshots map to the emulator's hardcoded snaps/<leaf>;
-					// covers/logos don't exist in genplus, so mirror the same leaf
-					// under invented covers/ and logos/ folders.
+					// covers/logos/titles don't exist in genplus, so mirror the same
+					// leaf under invented covers/, logos/ and titles/ folders.
 					snprintf(sys.screenshot_path, sizeof(sys.screenshot_path), "%ssnaps/%s/",  base.c_str(), ks.leaf);
 					snprintf(sys.cover_path,      sizeof(sys.cover_path),      "%scovers/%s/", base.c_str(), ks.leaf);
 					snprintf(sys.logo_path,       sizeof(sys.logo_path),       "%slogos/%s/",  base.c_str(), ks.leaf);
+					snprintf(sys.title_path,      sizeof(sys.title_path),      "%stitles/%s/", base.c_str(), ks.leaf);
 
 					SystemList.push_back(sys);
 					gprintf("CRomConfig::GenerateDefaults: [%s] dol='%s' roms='%s'\n",
@@ -351,7 +379,7 @@ bool CRomConfig::GenerateDefaults()
 				saveDev = atoi(s["savedevice"].c_str());
 			const char *saveDevPrefix = DeviceForDev(saveDev);
 
-			std::string coverF, shotF, logoF;
+			std::string coverF, shotF, logoF, titleF;
 			if (s.count("coverfolder") && !s["coverfolder"].empty())
 			{
 				coverF = std::string(saveDevPrefix) + s["coverfolder"];
@@ -362,14 +390,17 @@ bool CRomConfig::GenerateDefaults()
 				shotF = std::string(saveDevPrefix) + s["screenshotsfolder"];
 				EnsureSlash(shotF);
 			}
-			// Logos: sibling of the cover folder.
+			// Logos and titles: siblings of the cover folder.
 			if (!coverF.empty())
 			{
 				std::string c = coverF;
 				StripTrailingSlash(c);
 				size_t sl = c.find_last_of('/');
 				if (sl != std::string::npos)
-					logoF = c.substr(0, sl + 1) + "logos/";
+				{
+					logoF  = c.substr(0, sl + 1) + "logos/";
+					titleF = c.substr(0, sl + 1) + "titles/";
+				}
 			}
 
 			// ROM-path base from loadDevice/loadFolder (a starting default only).
@@ -427,16 +458,19 @@ bool CRomConfig::GenerateDefaults()
 				}
 				EnsureSlash(romsPath);
 				snprintf(sys.roms_path, sizeof(sys.roms_path), "%s", romsPath.c_str());
+				DefaultMetaPath(sys.roms_path, sys.meta_path, sizeof(sys.meta_path));
 
 				// Art folders (fall back under the emulator dir when settings.xml
 				// gave us nothing).
-				std::string cov = coverF, shot = shotF, logo = logoF;
-				if (cov.empty())  cov  = fallbackBase + "/covers/";
-				if (shot.empty()) shot = fallbackBase + "/screenshots/";
-				if (logo.empty()) logo = fallbackBase + "/logos/";
+				std::string cov = coverF, shot = shotF, logo = logoF, title = titleF;
+				if (cov.empty())   cov   = fallbackBase + "/covers/";
+				if (shot.empty())  shot  = fallbackBase + "/screenshots/";
+				if (logo.empty())  logo  = fallbackBase + "/logos/";
+				if (title.empty()) title = fallbackBase + "/titles/";
 				snprintf(sys.cover_path,      sizeof(sys.cover_path),      "%s", cov.c_str());
 				snprintf(sys.screenshot_path, sizeof(sys.screenshot_path), "%s", shot.c_str());
 				snprintf(sys.logo_path,       sizeof(sys.logo_path),       "%s", logo.c_str());
+				snprintf(sys.title_path,      sizeof(sys.title_path),      "%s", title.c_str());
 
 				SystemList.push_back(sys);
 				gprintf("CRomConfig::GenerateDefaults: [%s] dol='%s' roms='%s'\n",

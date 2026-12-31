@@ -78,8 +78,10 @@ detail-banner badge (§4). It is either a **built-in** PNG baked into the app at
 
 **Folder cache — `source/settings/RomArtPaths.cpp`.** `GetRomArtFolders(sys)` returns a
 cached `RomArtFolders {cover, screenshot, artwork, logo, title}` per system. The cover/
-screenshot/logo folders come straight from the system's stored absolute paths in
-`roms.xml`; `artwork` and `title` are derived as siblings of the cover folder. Those
+screenshot/logo/title folders come straight from the system's stored absolute paths in
+`roms.xml`; only `artwork` is derived (a sibling of the cover folder), and `title`
+falls back to that same cover-sibling rule when its stored path is empty (configs
+predating the configurable `<titles>` element). Those
 stored paths are auto-filled once at config generation from each emulator's
 `settings.xml` (resolved against the emulator's `saveDevice` — see
 [ROM_LAUNCHER.md](ROM_LAUNCHER.md) §2/§5). `ClearRomArtCache()` is called at startup

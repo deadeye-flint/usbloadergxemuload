@@ -15,17 +15,17 @@ struct RomArtFolders
 
 	std::string cover;        // <emu>/covers/
 	std::string screenshot;   // <emu>/screenshots/
-	std::string artwork;      // <emu>/artwork/
-	std::string logo;         // <emu>/logos/   (sibling of covers)
-	std::string title;        // <emu>/titles/  (sibling of covers)
+	std::string artwork;      // <emu>/artwork/ (sibling of covers)
+	std::string logo;         // <emu>/logos/
+	std::string title;        // <emu>/titles/
 	bool resolved;            // true if at least one folder was determined
 };
 
 //! Resolve (and cache) the art folders for a system from its stored, absolute
-//! cover/screenshot/logo paths (set in roms.xml, auto-filled at config
-//! generation from the emulator's settings.xml). Artwork and title folders are
-//! derived as siblings of the cover folder. The returned reference stays valid
-//! until ClearRomArtCache().
+//! cover/screenshot/logo/title paths (set in roms.xml, auto-filled at config
+//! generation from the emulator's settings.xml). The artwork folder has no
+//! stored path and is derived as a sibling of the cover folder. The returned
+//! reference stays valid until ClearRomArtCache().
 const RomArtFolders & GetRomArtFolders(const RomSystem *sys);
 
 //! Drop the cache (call when roms.xml is (re)loaded or edited).
