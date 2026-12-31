@@ -8,6 +8,7 @@
 #include <map>
 
 #include "CRomConfig.h"
+#include "settings/CSettings.h"
 #include "FileOperations/fileops.h"
 #include "xml/pugixml.hpp"
 #include "gecko.h"
@@ -215,27 +216,61 @@ RomSystem * CRomConfig::GetSystemMutable(u32 index)
 //! ------------------------------------------------------------------ scanner
 
 //! A GX emulator we know how to detect, and the system(s) it serves. `effect`
-//! is the channel-icon family: "dmg" for handhelds, "tv" for consoles.
-struct KnownSystem { const char *name; const char *effect; };
-struct KnownEmu    { const char *dir;  KnownSystem systems[4]; }; // name==NULL terminates
+//! is the channel-icon family: "dmg" for handhelds, "tv" for consoles. `leaf`
+//! is the per-system art/ROM subfolder for data-folder emulators (see KnownEmu
+//! below); it is NULL for the settings.xml emulators, which derive their folders
+//! from the XML instead.
+struct KnownSystem { const char *name; const char *effect; const char *leaf; };
+
+//! `dir` is the app folder under <device>/apps/. `dataDir`, when non-NULL, names
+//! a top-level data folder <device>/<dataDir>/ that the emulator keeps separate
+//! from its app folder and may place on a different device than the boot.dol
+//! (Genesis Plus GX: app "genplus-gx", data "genplus"). Such emulators have no
+//! settings.xml and use a hardcoded folder layout (snaps/<leaf>, ...) instead.
+struct KnownEmu { const char *dir; const char *dataDir; KnownSystem systems[4]; }; // name==NULL terminates
 
 static const KnownEmu kKnownEmus[] =
 {
-	{ "snes9xgx",   { { "snes", "tv" }, { NULL, NULL } } },
-	{ "fceugx",     { { "nes",  "tv" }, { NULL, NULL } } },
-	{ "vbagx",      { { "gb", "dmg" }, { "gbc", "dmg" }, { "gba", "dmg" }, { NULL, NULL } } },
-	{ "genplus-gx", { { "genesis", "tv" }, { "mastersystem", "tv" }, { "gamegear", "dmg" }, { NULL, NULL } } },
+	{ "snes9xgx",   NULL,      { { "snes", "tv", NULL }, { NULL, NULL, NULL } } },
+	{ "fceugx",     NULL,      { { "nes",  "tv", NULL }, { NULL, NULL, NULL } } },
+	{ "vbagx",      NULL,      { { "gb", "dmg", NULL }, { "gbc", "dmg", NULL }, { "gba", "dmg", NULL }, { NULL, NULL, NULL } } },
+	// Genesis Plus GX: no settings.xml; data folder "genplus" at a device root,
+	// screenshots hardcoded to snaps/<leaf> (md/ms/gg). Covers/logos don't exist
+	// in the emulator, so we mirror the same leaf under invented covers/ & logos/.
+	{ "genplus-gx", "genplus", { { "genesis", "tv", "md" }, { "mastersystem", "tv", "ms" }, { "gamegear", "dmg", "gg" }, { NULL, NULL, NULL } } },
 };
+
+//! Device prefixes ("sd:/", "usb1:/", ...) to scan, the loader's own device
+//! first so that when an emulator or its data folder is present on several
+//! devices the loader's device wins. Unmounted devices are harmless: the
+//! CheckFile() probes against them simply fail.
+static void BuildDeviceList(std::vector<std::string> &out)
+{
+	static const char *kAll[] =
+		{ "sd:/", "usb1:/", "usb2:/", "usb3:/", "usb4:/",
+		  "usb5:/", "usb6:/", "usb7:/", "usb8:/" };
+
+	std::string boot = Settings.BootDevice;      // e.g. "sd:" or "usb1:"
+	if (!boot.empty() && boot[boot.size() - 1] != '/')
+		boot += '/';
+	if (!boot.empty())
+		out.push_back(boot);
+
+	for (size_t i = 0; i < sizeof(kAll) / sizeof(kAll[0]); ++i)
+		if (boot != kAll[i])
+			out.push_back(kAll[i]);
+}
 
 bool CRomConfig::GenerateDefaults()
 {
 	RemoveAll();
 
-	const char *devices[2] = { "sd:/", "usb1:/" };
+	std::vector<std::string> devList;
+	BuildDeviceList(devList);
 
-	for (int d = 0; d < 2; ++d)
+	for (size_t d = 0; d < devList.size(); ++d)
 	{
-		const char *emuDev = devices[d];
+		const std::string &emuDev = devList[d];
 
 		for (size_t e = 0; e < sizeof(kKnownEmus) / sizeof(kKnownEmus[0]); ++e)
 		{
@@ -251,6 +286,57 @@ bool CRomConfig::GenerateDefaults()
 			int sysCount = 0;
 			while (emu.systems[sysCount].name)
 				++sysCount;
+
+			// Data-folder emulators (Genesis Plus GX): no settings.xml. The data
+			// folder <device>/<dataDir>/ may sit on a different device than the
+			// boot.dol, so locate it across all devices (loader device first);
+			// fall back to the app's own device if it isn't found anywhere yet.
+			if (emu.dataDir)
+			{
+				std::string dataPrefix = emuDev;
+				for (size_t k = 0; k < devList.size(); ++k)
+				{
+					std::string cand = devList[k] + emu.dataDir; // sd:/genplus
+					if (CheckFile(cand.c_str()))
+					{
+						dataPrefix = devList[k];
+						break;
+					}
+				}
+
+				std::string base = dataPrefix + emu.dataDir + "/"; // sd:/genplus/
+
+				for (int i = 0; i < sysCount; ++i)
+				{
+					const KnownSystem &ks = emu.systems[i];
+					if (GetSystemByName(ks.name))
+						continue; // already added from an earlier (loader-first) device
+
+					RomSystem sys;
+					memset(&sys, 0, sizeof(RomSystem));
+					snprintf(sys.name,   sizeof(sys.name),   "%s", ks.name);
+					snprintf(sys.icon,   sizeof(sys.icon),   "%s", ks.name); // built-in <name>.png
+					snprintf(sys.effect, sizeof(sys.effect), "%s", ks.effect);
+					snprintf(sys.dol,    sizeof(sys.dol),    "%s", dolPath.c_str());
+
+					// ROMs: one subfolder per system under the data folder, keyed
+					// by the full system name (genplus has no ROM folder of its own).
+					snprintf(sys.roms_path, sizeof(sys.roms_path), "%sroms/%s/", base.c_str(), ks.name);
+
+					// Screenshots map to the emulator's hardcoded snaps/<leaf>;
+					// covers/logos don't exist in genplus, so mirror the same leaf
+					// under invented covers/ and logos/ folders.
+					snprintf(sys.screenshot_path, sizeof(sys.screenshot_path), "%ssnaps/%s/",  base.c_str(), ks.leaf);
+					snprintf(sys.cover_path,      sizeof(sys.cover_path),      "%scovers/%s/", base.c_str(), ks.leaf);
+					snprintf(sys.logo_path,       sizeof(sys.logo_path),       "%slogos/%s/",  base.c_str(), ks.leaf);
+
+					SystemList.push_back(sys);
+					gprintf("CRomConfig::GenerateDefaults: [%s] dol='%s' roms='%s'\n",
+					        sys.name, sys.dol, sys.roms_path);
+				}
+
+				continue;
+			}
 
 			// Parse the emulator's settings.xml (best effort).
 			std::map<std::string, std::string> s;
@@ -301,6 +387,8 @@ bool CRomConfig::GenerateDefaults()
 			for (int i = 0; i < sysCount; ++i)
 			{
 				const KnownSystem &ks = emu.systems[i];
+				if (GetSystemByName(ks.name))
+					continue; // already added from an earlier (loader-first) device
 
 				RomSystem sys;
 				memset(&sys, 0, sizeof(RomSystem));

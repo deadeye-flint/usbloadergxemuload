@@ -6,9 +6,12 @@
   e.g.       sd:/apps/usbloader_gx/roms.xml
 
   This file is normally MANAGED BY THE LOADER, not hand-authored:
-    * On first run (no roms.xml yet) the loader scans sd:/apps and usb:/apps for
-      the known GX emulators (snes9xgx, fceugx, vbagx, genplus-gx) and generates
-      this file with defaults taken from each emulator's settings.xml.
+    * On first run (no roms.xml yet) the loader scans every mounted device
+      (sd:, usb1:..usb8:; the loader's own device first) for the known GX
+      emulators (snes9xgx, fceugx, vbagx, genplus-gx) and generates this file.
+      Defaults come from each emulator's settings.xml, except Genesis Plus GX,
+      which has none: it uses its hardcoded top-level "genplus" data folder
+      (snaps/<md|ms|gg> screenshots, roms/<system>, mirrored covers/ & logos/).
     * Settings -> ROM Settings is the primary editor: add/remove systems, edit
       every per-system path, choose the effect and channel icon. Saving there
       rewrites this file, so hand-added XML comments are NOT preserved.
@@ -32,7 +35,7 @@
                  snes, nes, gb, gbc, gba, genesis, mastersystem, gamegear) OR a
                  path to a custom PNG on SD/USB (anything containing '/' or ':').
 
-  Device prefixes use libogc names: sd:/  usb1:/
+  Device prefixes use libogc names: sd:/  usb1:/ .. usb8:/
 -->
 <RomConfig>
   <System name="snes">
@@ -67,12 +70,17 @@
     <icon>gba</icon>
   </System>
 
+  <!-- Genesis Plus GX serves genesis / mastersystem / gamegear. It has no
+       settings.xml: all data lives in a top-level genplus/ folder (which may be
+       on a different device than the app dir genplus-gx), and screenshots are
+       hardcoded to snaps/<md|ms|gg>. Covers/logos don't exist in the emulator,
+       so the loader mirrors the same leaf under invented covers/ and logos/. -->
   <System name="genesis">
     <dol>sd:/apps/genplus-gx/boot.dol</dol>
-    <roms>usb1:/roms/genesis/</roms>
-    <cover>sd:/genplus-gx/covers/</cover>
-    <screenshots>sd:/genplus-gx/screenshots/</screenshots>
-    <logos>sd:/genplus-gx/logos/</logos>
+    <roms>sd:/genplus/roms/genesis/</roms>
+    <cover>sd:/genplus/covers/md/</cover>
+    <screenshots>sd:/genplus/snaps/md/</screenshots>
+    <logos>sd:/genplus/logos/md/</logos>
     <effect>tv</effect>
     <!-- Example of a custom channel icon instead of a built-in id: -->
     <icon>sd:/apps/usbloader_gx/icons/genesis_custom.png</icon>

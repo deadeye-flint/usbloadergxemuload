@@ -43,8 +43,11 @@ class CRomConfig
 		//! Drop all loaded systems.
 		void RemoveAll();
 
-		//! Scan sd:/apps + usb:/apps for the known GX emulators and (re)build the
-		//! system list with defaults derived from each emulator's settings.xml.
+		//! Scan every mounted device (SD + usb1..usb8, the loader's own device
+		//! first) for the known GX emulators and (re)build the system list with
+		//! sensible defaults: paths come from each emulator's settings.xml, or,
+		//! for Genesis Plus GX, from its hardcoded "genplus" data-folder layout
+		//! (located independently of the boot.dol, possibly on another device).
 		//! Replaces any current entries. Caller is expected to Save() afterwards.
 		bool GenerateDefaults();
 

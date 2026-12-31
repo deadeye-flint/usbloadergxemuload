@@ -82,12 +82,28 @@ A documented template lives at [../roms.xml.example](../roms.xml.example).
 ### First-run auto-detect (`GenerateDefaults`)
 
 On first run (no `roms.xml`) the loader calls `RomConfig.GenerateDefaults()`, which
-scans `sd:/apps` + `usb:/apps` for the known GX emulators (`snes9xgx`, `fceugx`,
-`vbagx`, `genplus-gx`) and fills defaults from each emulator's `settings.xml`:
-`coverFolder` / `screenshotsFolder` are made absolute against the emulator's
-**`saveDevice`** (`1`→`sd:`, `2`→`usb1:`), `logos` as the cover's sibling, and
-`loadDevice`/`loadFolder` seed the `roms` path. `saveDevice` is used because the
-emulator welds save-device to load-device on autoboot — see §5. Then it `Save()`s.
+scans every mounted device (`sd:`, `usb1:`–`usb8:`, the loader's own `BootDevice`
+first) under `<device>/apps/` for the known GX emulators (`snes9xgx`, `fceugx`,
+`vbagx`, `genplus-gx`) and fills sensible per-system defaults. A system already
+added from an earlier (loader-first) device is skipped, so the loader's drive wins
+when the same emulator is installed on several. Two path strategies, by emulator:
+
+- **`settings.xml` emulators** (`snes9xgx`, `fceugx`, `vbagx`): `coverFolder` /
+  `screenshotsFolder` are made absolute against the emulator's **`saveDevice`**
+  (`1`→`sd:`, `2`→`usb1:`), `logos` as the cover's sibling, and
+  `loadDevice`/`loadFolder` seed the `roms` path. `saveDevice` is used because the
+  emulator welds save-device to load-device on autoboot — see §5.
+- **Genesis Plus GX** (`genplus-gx`) has no `settings.xml`; it keeps a top-level
+  `genplus/` data folder (distinct from its app dir `genplus-gx`) that can sit on a
+  *different* device than the boot.dol, so the folder is located independently
+  across devices (loader-first, falling back to the app's own device). Its layout is
+  hardcoded: screenshots → `genplus/snaps/<leaf>/` (`md`/`ms`/`gg` for
+  genesis/mastersystem/gamegear), ROMs → `genplus/roms/<system>/`, and — since the
+  emulator has no cover/logo concept — covers/logos mirror the same leaf under
+  invented `genplus/covers/<leaf>/` and `genplus/logos/<leaf>/`. Its `config.ini` is
+  only a presence marker (used to find the data device); it is never parsed.
+
+Then it `Save()`s.
 
 ---
 
