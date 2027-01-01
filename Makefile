@@ -53,6 +53,7 @@ SOURCES		:=	source \
 DATA		:=	data/images \
 				data/images/logo_studio \
 				data/images/icon_system \
+				data/images/cover_overlay \
 				data/fonts \
 				data/sounds \
 				data/binary

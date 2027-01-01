@@ -231,7 +231,8 @@ A ROM branch at the **top** of `LoadCoverImage()` returns early for `TYPE_GAME_R
 GameTDB-ID lookup can't match a synthetic ROM id). Lookup order:
 
 1. the emulator's **box cover** folder for the ROM **filename** (`RomArtName`, §2) —
-   cover views always use the cover folder (no art-type setting);
+   cover views always use the cover folder (no art-type setting) — **normalised**
+   (see below) before it is returned;
 2. generic `nocover.png` / `nocoverFlat.png`, same as Wii/GC (the 3D box view
    substitutes `nocoverFull.png`).
 
@@ -239,6 +240,35 @@ ROMs deliberately have **no per-system cover fallback** — the channel-icon vie
 own dedicated `channel_rom_default_screen.png`. All views (list, grid, carousel, banner
 grid, detail) render through `LoadCoverImage`, so covers appear everywhere; names show
 because `GameTitles.GetTitle` falls back to `header->title`.
+
+**Cover normalisation + per-system overlay (`LoadComposedRomCover`).** ROM box art comes
+in wildly different per-system/per-game resolutions and aspects, so raw it looks ragged
+in the grid. The ROM branch doesn't return the cover PNG directly — it runs it through
+`LoadComposedRomCover`, which (with `gd`):
+
+- **centre-crops + scales** the source to the standard Wii flat-cover size
+  **160×224** (`ROM_COVER_W`/`ROM_COVER_H`, object-fit: cover — same crop math as
+  `LoadTextureFromPngCropped` in §8), so every cover is the same size/aspect;
+- **composites a per-system overlay** on top if one is baked in: a transparent
+  frame/badge PNG `data/images/cover_overlay/ovl_<name>.png`, keyed by the system's
+  short `name` (`snes` → `ovl_snes.png`), looked up case-insensitively via
+  `Resources::GetFile`. Missing overlay → plain normalised cover. **Why the `ovl_`
+  prefix:** the baked-resource namespace is flat *and* the devkitPPC data→object step
+  derives a C symbol from the basename, so a bare `snes.png` would collide with
+  `icon_system/snes.png` (§2) at link time and in `Resources`. The prefix keeps the
+  basenames unique. New overlays live in `data/images/cover_overlay/` and are wired into
+  the build by `filelist.sh` + the `DATA` list in the `Makefile` (a rebuild is needed to
+  add one).
+
+**Cache.** The composed result is written to SD as a plain PNG at
+`{RomBNRCachePath}<id>.cv<REV>.png` (`<id>` = the ROM's CRC-derived 6-char `header->id`,
+§2), reusing the ROM-banner cache folder/toggle (`Settings.CacheRomBNRFiles`) and its
+"Clear ROM Banner Cache" action ([ROM_BANNER_CACHE.md](ROM_BANNER_CACHE.md)). A hit
+requires the cache file to exist and be **no older than** the source cover (an mtime
+compare, so replacing the cover PNG rebuilds it); `ROM_COVER_REV` in the filename
+invalidates every composed cover after a composition-logic or overlay change. Unlike the
+banner cache this is just a PNG reloaded through `GuiImageData` — no replay log — because
+a cover is a single image with no animation to replay.
 
 ---
 
