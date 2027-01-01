@@ -471,44 +471,42 @@ int RomSettingsMenu::GetMenuInternal()
 		case ROW_SYS_OVERLAY:
 		{
 			if (!sys) break;
-			// Slots: 0 = none, 1..N = built-in overlays, N+1 = Custom.
-			const int kSlots = kNumBuiltinOverlays + 2;
+			// Cycle order: built-in overlays (0..N-1) -> (none) -> Custom -> wrap.
+			// (none) sits before Custom so it's reachable by plain clicking, never
+			// gated behind the file browser; cancelling the browser advances to the
+			// first built-in rather than trapping on the Custom slot.
+			const int kNone   = kNumBuiltinOverlays;     // "(none)" slot
+			const int kCustom = kNumBuiltinOverlays + 1; // "Custom" slot
+			const int kSlots  = kNumBuiltinOverlays + 2;
 			int cur;
 			if (!sys->overlay[0])
-				cur = 0;
+				cur = kNone;
 			else if (RomOverlayIsCustom(sys->overlay))
-				cur = kNumBuiltinOverlays + 1;
+				cur = kCustom;
 			else
 			{
-				cur = kNumBuiltinOverlays + 1; // unmatched bare token -> treat as Custom
+				cur = kCustom; // unmatched bare token -> treat as Custom
 				for (int i = 0; i < kNumBuiltinOverlays; ++i)
-					if (strcasecmp(sys->overlay, kBuiltinOverlays[i]) == 0) { cur = i + 1; break; }
+					if (strcasecmp(sys->overlay, kBuiltinOverlays[i]) == 0) { cur = i; break; }
 			}
 			int next = (cur + 1) % kSlots;
-			if (next == 0)
-			{
-				sys->overlay[0] = '\0'; // none
-				RomConfig.Save();
-				InvalidateRomBanners();
-			}
-			else if (next <= kNumBuiltinOverlays)
-			{
-				snprintf(sys->overlay, sizeof(sys->overlay), "%s", kBuiltinOverlays[next - 1]);
-				RomConfig.Save();
-				InvalidateRomBanners();
-			}
+			if (next < kNumBuiltinOverlays)
+				snprintf(sys->overlay, sizeof(sys->overlay), "%s", kBuiltinOverlays[next]);
+			else if (next == kNone)
+				sys->overlay[0] = '\0';
 			else
 			{
-				// Custom slot: pick a PNG from disk. Leave unchanged if cancelled.
+				// Custom slot: pick a PNG from disk; a cancel advances to the first
+				// built-in (the slot after Custom) so the cycle never gets stuck.
 				char path[150];
 				snprintf(path, sizeof(path), "%s", RomOverlayIsCustom(sys->overlay) ? sys->overlay : "sd:/");
 				if (BrowseFor(path, sizeof(path), false) == 1)
-				{
 					snprintf(sys->overlay, sizeof(sys->overlay), "%s", path);
-					RomConfig.Save();
-					InvalidateRomBanners();
-				}
+				else
+					snprintf(sys->overlay, sizeof(sys->overlay), "%s", kBuiltinOverlays[0]);
 			}
+			RomConfig.Save();
+			InvalidateRomBanners();
 			break;
 		}
 
