@@ -1,4 +1,9 @@
 #include <unistd.h>
+#include <errno.h>
+#include <time.h>
+#include <string.h>
+#include <stdio.h>
+#include <sys/stat.h>
 #include "StartUpProcess.h"
 #include "GUI/gui.h"
 #include "video.h"
@@ -293,6 +298,117 @@ void StartUpProcess::LoadIOS(u8 ios, bool boot)
 	SetTextf("Reloaded to IOS%d r%d\n", Settings.LoaderIOS, IOS_GetRevision());
 }
 
+// ===========================================================================
+// TEMPORARY — STEP 1 dir-mtime probe. DELETE this function (and its single call
+// in Execute()) once the dir-mtime scan-gate is in. It self-tests whether
+// libfat bumps a directory's st_mtime when an entry is added / removed inside
+// it, on a real FAT device, and prints a PASS/FAIL verdict via gprintf. The
+// planned "skip the per-file stat() storm" optimization is only SAFE if PASS.
+// It does not depend on the user touching ROMs or rebooting.
+// ===========================================================================
+static void ProbeDirMtime(void)
+{
+	// 1. Pick a writable FAT base on the same device as the ROMs if possible:
+	//    derive the device prefix ("usb1:/") from the first configured system's
+	//    roms_path; fall back to "sd:/".
+	char base[64] = "sd:/";
+	for (u32 s = 0; s < RomConfig.Count(); ++s)
+	{
+		const RomSystem *sys = RomConfig.GetSystem(s);
+		if (!sys || sys->roms_path[0] == '\0')
+			continue;
+		const char *colon = strchr(sys->roms_path, ':');
+		if (colon && colon[1] == '/')
+		{
+			size_t n = (size_t)(colon - sys->roms_path) + 2; // include ":/"
+			if (n < sizeof(base))
+			{
+				memcpy(base, sys->roms_path, n);
+				base[n] = '\0';
+			}
+		}
+		break;
+	}
+
+	char dir[80];
+	snprintf(dir, sizeof(dir), "%smtime_probe", base);
+	gprintf("MTIME PROBE: base device '%s', probe dir '%s'\n", base, dir);
+
+	if (mkdir(dir, 0777) != 0 && errno != EEXIST)
+	{
+		gprintf("MTIME PROBE: cannot create '%s' (errno %d) — read-only/absent; ABORT\n",
+		        dir, errno);
+		return;
+	}
+
+	char fileA[96], fileB[96], fileC[96];
+	snprintf(fileA, sizeof(fileA), "%s/a.tmp", dir);
+	snprintf(fileB, sizeof(fileB), "%s/b.tmp", dir);
+	snprintf(fileC, sizeof(fileC), "%s/c.tmp", dir);
+
+	// 2. Commit two files into the dir (write a few bytes, fclose each).
+	FILE *f;
+	if ((f = fopen(fileA, "wb")) != NULL) { fwrite("hello", 1, 5, f); fclose(f); }
+	if ((f = fopen(fileB, "wb")) != NULL) { fwrite("world", 1, 5, f); fclose(f); }
+
+	struct stat st;
+	time_t t0 = 0, t1 = 0, t2 = 0, t3 = 0;
+
+	if (stat(dir, &st) != 0) { gprintf("MTIME PROBE: stat t0 failed; ABORT\n"); return; }
+	t0 = st.st_mtime;
+	gprintf("MTIME PROBE: t0 (two files present) = %ld\n", (long)t0);
+	gprintf("MTIME PROBE: t0 human = %s", ctime(&t0)); // ctime() adds the '\n'
+
+	// 3. Sleep > FAT's 2s mtime granularity so a real update can't look unchanged.
+	sleep(5);
+
+	// 4. TEST ADD: create a third file, re-stat.
+	if ((f = fopen(fileC, "wb")) != NULL) { fwrite("add", 1, 3, f); fclose(f); }
+	if (stat(dir, &st) != 0) { gprintf("MTIME PROBE: stat t1 failed; ABORT\n"); return; }
+	t1 = st.st_mtime;
+	gprintf("MTIME PROBE: t1 (after ADD) = %ld\n", (long)t1);
+	gprintf("MTIME PROBE: t1 human = %s", ctime(&t1));
+	gprintf("MTIME PROBE: ADD bumped dir mtime? %s (t1 > t0: %ld > %ld)\n",
+	        (t1 > t0) ? "YES" : "NO", (long)t1, (long)t0);
+
+	sleep(5);
+
+	// 5. TEST DELETE: remove that third file, re-stat.
+	remove(fileC);
+	if (stat(dir, &st) != 0) { gprintf("MTIME PROBE: stat t2 failed; ABORT\n"); return; }
+	t2 = st.st_mtime;
+	gprintf("MTIME PROBE: t2 (after DELETE) = %ld\n", (long)t2);
+	gprintf("MTIME PROBE: t2 human = %s", ctime(&t2));
+	gprintf("MTIME PROBE: DELETE bumped dir mtime? %s (t2 > t1: %ld > %ld)\n",
+	        (t2 > t1) ? "YES" : "NO", (long)t2, (long)t1);
+
+	sleep(5);
+
+	// 6. TEST IN-PLACE MODIFY: rewrite an existing file with different-length
+	//    content (same filename). Expected: NO dir-mtime change — this documents
+	//    the known blind spot; it is NOT counted as a failure.
+	if ((f = fopen(fileA, "wb")) != NULL) { fwrite("a-much-longer-content", 1, 21, f); fclose(f); }
+	if (stat(dir, &st) != 0) { gprintf("MTIME PROBE: stat t3 failed; ABORT\n"); return; }
+	t3 = st.st_mtime;
+	gprintf("MTIME PROBE: t3 (after in-place MODIFY) = %ld\n", (long)t3);
+	gprintf("MTIME PROBE: t3 human = %s", ctime(&t3));
+	gprintf("MTIME PROBE: MODIFY changed dir mtime? %s (expected NO — known blind spot)\n",
+	        (t3 != t2) ? "YES" : "NO");
+
+	// 7. Cleanup.
+	remove(fileA);
+	remove(fileB);
+	remove(fileC); // harmless if already gone
+	if (rmdir(dir) != 0)
+		gprintf("MTIME PROBE: warning — could not rmdir '%s' (errno %d)\n", dir, errno);
+
+	// 8. Verdict: PASS only if BOTH ADD and DELETE bumped the dir mtime.
+	bool pass = (t1 > t0) && (t2 > t1);
+	gprintf("MTIME PROBE: VERDICT = %s — dir-mtime scan-gate is %s\n",
+	        pass ? "PASS" : "FAIL",
+	        pass ? "SAFE to implement" : "UNSAFE; do NOT implement");
+}
+
 int StartUpProcess::Execute(bool quickGameBoot, bool isBadBoot)
 {
 	if (isBadBoot)
@@ -386,6 +502,11 @@ int StartUpProcess::Execute(bool quickGameBoot, bool isBadBoot)
 		if (RomConfig.GenerateDefaults())
 			RomConfig.Save();
 	}
+
+	// TEMPORARY — STEP 1 dir-mtime probe. Devices are mounted and RomConfig is
+	// loaded here, so the probe can target the ROMs' own device. Delete this call
+	// and ProbeDirMtime() once the dir-mtime scan-gate is implemented.
+	ProbeDirMtime();
 
 	// Some settings need to be enabled to boot directly into games
 	gprintf("Quick game boot: %s\n", quickGameBoot ? "yes" : "no");
