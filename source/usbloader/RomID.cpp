@@ -6,6 +6,7 @@
 
 #include "RomID.h"
 #include "xml/pugixml.hpp"
+#include "settings/CRomConfig.h"
 #include "FileOperations/fileops.h"
 #include "gecko.h"
 
@@ -87,6 +88,22 @@ u32 RomComputeCRC(const char *rompath)
 
 bool RomSidecarPath(const char *rompath, char *out, size_t outsz)
 {
+	if (!rompath)
+		return false;
+
+	// Sidecars live in the ROM system's metadata folder ("<roms>-meta" by
+	// default), named after the ROM's base filename. Read and write both go here.
+	const RomSystem *sys = RomConfig.GetSystemForROM(rompath);
+	if (sys && sys->meta_path[0])
+	{
+		char base[256];
+		RomArtName(rompath, base, sizeof(base));
+		int n = snprintf(out, outsz, "%s%s.xml", sys->meta_path, base);
+		return n > 0 && (size_t)n < outsz;
+	}
+
+	// Safety net: a path matching no configured system (shouldn't happen for a
+	// listed ROM) keeps the legacy next-to-ROM form rather than failing.
 	const char *dot = strrchr(rompath, '.');
 	int stem = dot ? (int)(dot - rompath) : (int)strlen(rompath);
 	int n = snprintf(out, outsz, "%.*s.xml", stem, rompath);
@@ -230,6 +247,17 @@ bool ResolveRomGameID(const char *rompath, const char *rom_filename,
 		*hashed = true;
 	u32 crc = RomComputeCRC(rompath);
 	crc_to_game_id(crc, id);
+
+	// The metadata folder may not exist yet; create it before writing.
+	char dir[260];
+	snprintf(dir, sizeof(dir), "%s", xmlpath);
+	char *slash = strrchr(dir, '/');
+	if (slash)
+	{
+		*slash = '\0';
+		CreateSubfolder(dir);
+	}
+
 	WriteMinimalRomSidecar(xmlpath, rom_filename, crc);
 	return true;
 }
