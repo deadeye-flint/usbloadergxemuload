@@ -5,7 +5,7 @@
 #include <malloc.h>
 #include <sys/iosupport.h>
 
-#define DEBUG_TO_FILE // TEMPORARY: logs to sd:/debug.txt — REVERT before release
+// #define DEBUG_TO_FILE
 // #define WIFI_GECKO // don't keep this for released build
 
 #ifdef WIFI_GECKO

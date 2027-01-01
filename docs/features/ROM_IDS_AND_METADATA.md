@@ -102,6 +102,23 @@ Wii cache, `Settings.titlestxt_path`), with a file-size validity token.
 - With caching **OFF**, the parse-every-boot behaviour is unchanged (fine for small
   libraries).
 
+### Rejected: directory-mtime scan gate
+
+The cache removes sidecar parses and content hashes on warm boots, but it still costs
+one `stat()` per ROM (the file-size validity token) plus the `readdir` walk. We explored
+skipping that entirely by gating the whole scan on each system directory's `st_mtime`
+(rebuild the list straight from the cache when no ROM dir is newer than the cache file).
+
+**This does not work on libfat.** A one-shot on-hardware probe (temporary code, since
+removed) created and deleted files in a FAT directory and re-`stat`ed it: **none** of
+`st_mtime`, `st_ctime`, or `st_atime` moved on add or delete (`st_ctime` is creation
+time, not POSIX status-change; `st_atime` is a date-only field). With no directory
+timestamp that reacts to its contents changing, the gate would miss added/removed ROMs —
+unsafe, so it was abandoned. Don't re-attempt it without first re-confirming libfat
+behaviour. (A safe alternative, if the per-file `stat()` cost ever matters, is to drop
+the size token and trust the cache on filename presence from `readdir` alone — a
+different tradeoff, not pursued here.)
+
 ---
 
 ## 4. Sort/title integration (the shared contract)
