@@ -54,13 +54,27 @@ void RomArtName(const char *rompath, char *out, size_t outsz);
 //! progress accounting). rom_filename is the bare dir-entry name.
 //! *players (if non-null) receives the sidecar's <input players=".."> count,
 //! or 1 when absent / the ROM had to be hashed.
+//! *archived (if non-null) receives the sidecar's <archived> flag (see
+//! RomSetArchived); false when absent / the ROM had to be hashed.
 //! Returns false only on a hard failure (id left untouched).
 bool ResolveRomGameID(const char *rompath, const char *rom_filename,
                       char *id, std::string *sidecarTitle, bool *hashed,
-                      int *players = NULL);
+                      int *players = NULL, bool *archived = NULL);
 
 //! Does a ROM already have a sidecar XML? (cheap pre-count for the progress bar)
 bool RomSidecarExists(const char *rompath);
+
+//! Set or clear the ROM's durable "archived" flag, stored as an <archived>
+//! element on the sidecar's <game> node. This is the source of truth that
+//! survives a cache clear: a cold rebuild re-reads it via ResolveRomGameID.
+//! Archiving NEVER moves or renames the ROM file. If no sidecar exists yet it
+//! is created first (via ResolveRomGameID) so there is a file to edit.
+//! <archived> is additive metadata only: it does NOT affect the CRC, the id, or
+//! any of the minimal-sidecar fields that mirror ArtFetcher GX (see the parity
+//! constraint at the top of this header). An external ArtFetcher GX rewrite that
+//! drops the element would simply un-archive the game; the user can re-archive.
+//! Returns true on success.
+bool RomSetArchived(const char *rompath, bool archived);
 
 #endif
 

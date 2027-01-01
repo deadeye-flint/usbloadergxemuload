@@ -7,7 +7,9 @@
 // Bumped if the record layout changes; a mismatch discards the whole file.
 // v2 dropped the per-ROM Size token (path-presence is now the only validity
 // test), so a v1 file is discarded and rebuilt once on the next boot.
-#define ROM_CACHE_VERSION 2
+// v3 added the Archived flag (the fast path for the sidecar's <archived>
+// element); a v2 file is discarded and re-resolved once from the sidecars.
+#define ROM_CACHE_VERSION 3
 
 void CRomTitlesCache::CachePath(const char *dir, std::string &out)
 {
@@ -56,7 +58,7 @@ void CRomTitlesCache::Load(const char *dir)
 	        (unsigned int)Old.size(), path.c_str());
 }
 
-bool CRomTitlesCache::Lookup(const char *rompath, char *id, std::string &title, int &players)
+bool CRomTitlesCache::Lookup(const char *rompath, char *id, std::string &title, int &players, bool &archived)
 {
 	if (!rompath)
 		return false;
@@ -69,10 +71,11 @@ bool CRomTitlesCache::Lookup(const char *rompath, char *id, std::string &title, 
 	id[6] = '\0';
 	title = it->second.Title;
 	players = it->second.Players > 0 ? it->second.Players : 1;
+	archived = it->second.Archived != 0;
 	return true;
 }
 
-void CRomTitlesCache::Add(const char *rompath, const char *id, const char *title, int players)
+void CRomTitlesCache::Add(const char *rompath, const char *id, const char *title, int players, bool archived)
 {
 	if (!rompath || !id)
 		return;
@@ -83,18 +86,47 @@ void CRomTitlesCache::Add(const char *rompath, const char *id, const char *title
 	snprintf(e.GameID, sizeof(e.GameID), "%s", id);
 	snprintf(e.Title, sizeof(e.Title), "%s", title ? title : "");
 	e.Players = players > 0 ? players : 1;
+	e.Archived = archived ? 1 : 0;
 
 	New.push_back(e);
 
-	// Dirty if this ROM is new, or its id/title/players changed.
+	// Dirty if this ROM is new, or its id/title/players/archived changed.
 	std::map<std::string, RomCacheEntry>::iterator it = Old.find(rompath);
 	if (it == Old.end() ||
 		memcmp(it->second.GameID, e.GameID, sizeof(e.GameID)) != 0 ||
 		it->second.Players != e.Players ||
+		it->second.Archived != e.Archived ||
 		strncmp(it->second.Title, e.Title, sizeof(e.Title)) != 0)
 	{
 		dirty = true;
 	}
+}
+
+void CRomTitlesCache::SetArchived(const char *dir, const char *rompath, bool archived)
+{
+	if (!rompath)
+		return;
+
+	// Load the single cache file, flip the one record, and write it back. The
+	// next scan then serves this ROM as a pure cache hit with the updated flag
+	// (no sidecar re-read), staying consistent with the durable sidecar.
+	Load(dir);
+
+	std::map<std::string, RomCacheEntry>::iterator it = Old.find(rompath);
+	if (it == Old.end())
+		return; // not cached yet — the next scan resolves it from the sidecar
+
+	if ((it->second.Archived != 0) == archived)
+		return; // already in sync
+
+	it->second.Archived = archived ? 1 : 0;
+
+	// Rewrite the whole file from the loaded snapshot with the one flag changed.
+	New.clear();
+	for (std::map<std::string, RomCacheEntry>::iterator i = Old.begin(); i != Old.end(); ++i)
+		New.push_back(i->second);
+	dirty = true;
+	Save(dir);
 }
 
 void CRomTitlesCache::Save(const char *dir)

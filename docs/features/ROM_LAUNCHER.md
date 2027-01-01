@@ -350,12 +350,62 @@ its own file browser → argv[1] device/path the emulator can't resolve (check t
 |---|---|
 | `settings/SettingsEnums.h` | `TYPE_GAME_ROM`, `MODE_ROMS`, `DISP_ROMS` |
 | `settings/CRomConfig.{cpp,h}` | `roms.xml` store + `GenerateDefaults()` scanner; global `RomConfig` |
-| `usbloader/RomList.{cpp,h}` | ROM `discHdr` singleton; `LoadROMList`, `isRomFile`; merged under `MODE_ROMS` |
+| `settings/CSettings.{cpp,h}` | `Settings.RomArchiveMode` (the global archive-view toggle) |
+| `usbloader/RomList.{cpp,h}` | ROM `discHdr` singleton; `LoadROMList`, `isRomFile`; merged under `MODE_ROMS`; archive-mode display filter |
+| `usbloader/RomID.{cpp,h}` | game IDs + sidecars; `ResolveRomGameID` `archived` out-param; `RomSetArchived` writer |
+| `settings/RomTitlesCache.{cpp,h}` | title cache; `Archived` field (v3); `SetArchived` fast-path flip |
 | `homebrewboot/BootROM.{cpp,h}` | argv launch + device normalization + MEM2-safe ordering |
 | `menu/GameBrowseMenu.cpp/hpp` | `OpenClickedGame` routing; 5th picker option; `DISP_ROMS` + icon on `homeBtn`; region-label suppression |
 | `prompts/GameWindow.cpp` | `BootGame()` ROM short-circuit (the one launch chokepoint) |
+| `prompts/BannerWindow.cpp` | ROM detail banner; the per-game Settings→Archive/Un-archive menu |
 | `prompts/CheckboxPrompt.hpp` | `ShowSelectGames` macro extended with a 5th checkbox |
 | `themes/filelist.h` | `menu_button_rom(.png/_over.png)` registration |
-| `settings/menus/RomSettingsMenu.{cpp,hpp}` | the `roms.xml` editor + banner-cache controls |
+| `settings/menus/RomSettingsMenu.{cpp,hpp}` | the `roms.xml` editor + banner-cache controls + "Show Archived Games" toggle |
 | `StartUpProcess.cpp` | startup `RomConfig.Load` + first-run `GenerateDefaults`+`Save` |
 | `usbloader/GetMissingGameFiles.cpp` | skip `TYPE_GAME_ROM` so synthetic IDs aren't queued for GameTDB downloads (see [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md)) |
+
+---
+
+## 10. Archiving ROMs
+
+Archiving lets the user hide a ROM from the normal library **without uninstalling it** —
+the file stays exactly where it is; only the display list is filtered.
+
+**UX.** On a ROM's detail banner (`BannerWindow`), the per-game **Settings** button —
+hidden for ROMs originally — is now shown (same unlock gate as Wii/GC games) and opens a
+small ROM menu whose single action is **Archive** (or **Un-archive** when the game is
+already archived). A global **Show Archived Games** toggle lives in ROM Settings
+(`Settings.RomArchiveMode`, default OFF): normal mode lists only non-archived ROMs,
+archive mode lists only archived ones. Because the displayed set is filtered by mode, a
+game on screen is archived **iff** the mode is ON — so the per-game action simply flips
+to the opposite of the current mode.
+
+**Two-tier state (durable + fast).** Archived state is stored in two places with clear
+roles — see [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md) §2 (sidecar `<archived>`)
+and §3 (cache `archived` field):
+
+1. **Durable source of truth** — an `<archived>` element on the sidecar's `<game>` node
+   (`RomSetArchived`). It survives a title-cache clear (a cold rebuild re-reads it) and
+   never moves or renames the ROM. Additive only: it does not touch the CRC/id or the
+   ArtFetcher-mirrored fields.
+2. **Fast path** — an `int Archived` field in `RomCacheEntry`, so warm boots know the
+   flag without re-parsing sidecars (bumped the cache to v3).
+
+**Scan filter (`RomList::LoadROMList`).** Every ROM on disk is still `readdir`-scanned
+and recorded in the cache (archived or not); only entries whose archived state matches
+`Settings.RomArchiveMode` are appended to the display `HeaderList` and registered into
+`GameTitles`. Archived ROMs are **not** moved, so `readdir` sees them in either mode.
+
+**Per-game toggle** (in `BannerWindow`) flips the flag in both places, then refreshes —
+no cache invalidation / re-resolve: (1) `RomSetArchived(path, newState)` updates the
+durable sidecar; (2) `CRomTitlesCache::SetArchived(path, newState)` flips the one cache
+record so the next scan is a pure cache hit; (3) `RomList::Instance()->clear()` so the
+next browse rebuilds the filtered list and the game leaves (or enters) the current mode.
+The banner returns `1`, so `GameBrowseMenu::OpenClickedGame` refilters + reloads the
+browser.
+
+**Accepted limitations.** Archived ROMs remain in their original folders; archive mode
+still `readdir`s all folders and filters the display — files are never moved. An in-place
+ROM replacement keeping the same filename is not re-resolved until a cache clear (the
+existing same-name blind spot — see [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md)
+§3; archiving does not change it).

@@ -201,6 +201,7 @@ class CSettings
 		short GameWindowMode;
 		short CacheBNRFiles;
 		short CacheRomBNRFiles;
+		short RomArchiveMode;
 		short BannerAnimStart;
 		float BannerGridSpeed;
 		short BannerZoomDuration;

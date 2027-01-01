@@ -27,6 +27,7 @@ typedef struct _RomCacheEntry
 	char GameID[7]; // 6-char base-62 id, NUL-terminated
 	char Title[64]; // display title (matches discHdr.title capacity)
 	int Players;    // from the sidecar's <input players=".."> (1 if unknown)
+	int Archived;   // mirrors the sidecar's <archived> flag (fast path; 0 = no)
 
 } ATTRIBUTE_PACKED RomCacheEntry;
 
@@ -39,12 +40,17 @@ class CRomTitlesCache
 		//! TitlesCache). Safe when the file is absent or stale: lookups then miss.
 		void Load(const char *dir);
 		//! Fast in-memory lookup by ROM path. On a hit, fills id (>= 7 bytes),
-		//! title and players and returns true. Presence of the path is the only
-		//! validity test (no size token) — see the class note above.
-		bool Lookup(const char *rompath, char *id, std::string &title, int &players);
+		//! title, players and archived and returns true. Presence of the path is
+		//! the only validity test (no size token) — see the class note above.
+		bool Lookup(const char *rompath, char *id, std::string &title, int &players, bool &archived);
 		//! Record a ROM's resolved metadata so Save() can persist it. Call for
 		//! every current ROM (hit or miss) so removed ROMs drop out of the file.
-		void Add(const char *rompath, const char *id, const char *title, int players);
+		void Add(const char *rompath, const char *id, const char *title, int players, bool archived);
+		//! Flip one existing record's archived flag in the on-disk cache (the
+		//! fast path) to match the sidecar after a per-game toggle, then persist.
+		//! A no-op if the path isn't cached (next scan resolves it). Loads/saves
+		//! the single file; keeps it consistent so the next scan is a pure hit.
+		void SetArchived(const char *dir, const char *rompath, bool archived);
 		//! Write RomTitlesCache.bin if the set changed since Load().
 		void Save(const char *dir);
 

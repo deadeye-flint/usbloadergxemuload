@@ -24,8 +24,12 @@
 #include "settings/CGameStatistics.h"
 #include "settings/GameTitles.h"
 #include "settings/menus/GameSettingsMenu.hpp"
+#include "settings/RomTitlesCache.h"
+#include "usbloader/RomList.h"
+#include "usbloader/RomID.h"
 #include "SystemMenu/SystemMenuResources.h"
 #include "prompts/GameWindow.hpp"
+#include "prompts/PromptWindows.h"
 #include "themes/CTheme.h"
 #include "language/gettext.h"
 #include "menu/menus.h"
@@ -290,8 +294,10 @@ BannerWindow::BannerWindow(GameBrowseMenu *m, struct discHdr *header)
 		for (int i = 0; i < FAVORITE_STARS; ++i)
 			Append(FavoriteBtn[i]);
 
-	//check if unlocked (ROMs have no per-game Wii/GC settings menu)
-	if ((Settings.godmode || !(Settings.ParentalBlocks & BLOCK_GAME_SETTINGS)) && header->type != TYPE_GAME_ROM)
+	//check if unlocked. For Wii/GC the Settings button opens the per-game
+	//settings menu; for ROMs it opens the small archive menu instead (ROMs have
+	//no Wii/GC game-config menu). Either way the unlock gate is the same.
+	if (Settings.godmode || !(Settings.ParentalBlocks & BLOCK_GAME_SETTINGS))
 	{
 		if (strcmp(Settings.db_language, "KO") != 0)
 			bannerFrame.SetButtonAText(tr("Settings"));
@@ -556,17 +562,55 @@ int BannerWindow::MainLoop()
 	else if(settingsBtn->GetState() == STATE_CLICKED) //settings
 	{
 		this->SetState(STATE_DISABLED);
-
 		wiilight(0);
-		oldFavLevel = GameStatistics.GetFavoriteRank(dvdheader ? dvdheader : gameList[gameSelected]);
-		int settret = GameSettingsMenu::Execute(browserMenu, dvdheader ? dvdheader : gameList[gameSelected]);
 
-		this->SetState(STATE_DEFAULT);
-		settingsBtn->ResetState();
+		struct discHdr *header = dvdheader ? dvdheader : gameList[gameSelected];
+		if (header->type == TYPE_GAME_ROM)
+		{
+			// ROM-specific menu: a single Archive / Un-archive action. The game
+			// is shown because its archived state matches the current mode, so
+			// "is archived" == archive mode; the action flips it.
+			bool isArchived = (Settings.RomArchiveMode != 0);
+			int choice = WindowPrompt(
+				isArchived ? tr("Un-archive") : tr("Archive"),
+				isArchived ? tr("Show this game in your normal library again? The ROM file is not moved.")
+						   : tr("Hide this game from your normal library? It stays installed (the ROM file is not moved) and reappears under \"Show archived games\"."),
+				isArchived ? tr("Un-archive") : tr("Archive"),
+				tr("Cancel"));
+			if (choice == 1)
+			{
+				bool newState = !isArchived;
+				// 1. Durable source of truth: the sidecar flag (survives a cache
+				//    clear — a cold rebuild re-reads it).
+				RomSetArchived(header->path, newState);
+				// 2. Fast path: keep the cache record in sync so the next scan is
+				//    a pure cache hit (no sidecar re-read).
+				if (Settings.CacheTitles != 0)
+				{
+					CRomTitlesCache cache;
+					cache.SetArchived(Settings.titlestxt_path, header->path, newState);
+				}
+				// 3. Drop the list so the next browse rebuilds HeaderList with the
+				//    new flag; the game leaves the current mode's list.
+				RomList::Instance()->clear();
+				returnVal = 1; // exit banner -> caller refilters + reloads browser
+			}
 
-		// Show the window again or return to browser on uninstall
-		if (settret == MENU_DISCLIST)
-			returnVal = 1;
+			this->SetState(STATE_DEFAULT);
+			settingsBtn->ResetState();
+		}
+		else
+		{
+			oldFavLevel = GameStatistics.GetFavoriteRank(header);
+			int settret = GameSettingsMenu::Execute(browserMenu, header);
+
+			this->SetState(STATE_DEFAULT);
+			settingsBtn->ResetState();
+
+			// Show the window again or return to browser on uninstall
+			if (settret == MENU_DISCLIST)
+				returnVal = 1;
+		}
 	}
 
 	else if (btnRight->GetState() == STATE_CLICKED) //next game

@@ -202,12 +202,14 @@ static bool CopyValidID(const char *src, char *out)
 
 bool ResolveRomGameID(const char *rompath, const char *rom_filename,
 					  char *id, std::string *sidecarTitle, bool *hashed,
-					  int *players)
+					  int *players, bool *archived)
 {
 	if (hashed)
 		*hashed = false;
 	if (players)
 		*players = 1;
+	if (archived)
+		*archived = false;
 
 	char xmlpath[260];
 	if (!RomSidecarPath(rompath, xmlpath, sizeof(xmlpath)))
@@ -229,6 +231,12 @@ bool ResolveRomGameID(const char *rompath, const char *rom_filename,
 				int p = game.child("input").attribute("players").as_int();
 				if (p > 0)
 					*players = p;
+			}
+			if (archived)
+			{
+				// Additive loader-only flag (see RomSetArchived); absent == not
+				// archived. Does not participate in the id/CRC or ArtFetcher parity.
+				*archived = game.child("archived").text().as_int() != 0;
 			}
 			if (CopyValidID(game.child_value("id"), id))
 				return true;
@@ -259,5 +267,52 @@ bool ResolveRomGameID(const char *rompath, const char *rom_filename,
 	}
 
 	WriteMinimalRomSidecar(xmlpath, rom_filename, crc);
+	return true;
+}
+
+bool RomSetArchived(const char *rompath, bool archived)
+{
+	if (!rompath)
+		return false;
+
+	char xmlpath[260];
+	if (!RomSidecarPath(rompath, xmlpath, sizeof(xmlpath)))
+		return false;
+
+	// The sidecar is where the durable flag lives. If the ROM has none yet,
+	// resolve it first so a minimal sidecar exists to edit (this also creates
+	// the meta folder on demand).
+	if (!CheckFile(xmlpath))
+	{
+		const char *name = strrchr(rompath, '/');
+		name = name ? name + 1 : rompath;
+		char id[7];
+		if (!ResolveRomGameID(rompath, name, id, NULL, NULL, NULL, NULL))
+			return false;
+	}
+
+	pugi::xml_document doc;
+	if (!doc.load_file(xmlpath))
+	{
+		gprintf("RomID: failed to load sidecar '%s' for archive toggle\n", xmlpath);
+		return false;
+	}
+
+	pugi::xml_node game = doc.child("game");
+	if (!game)
+		return false;
+
+	// <archived> is additive: set/clear the single element, leaving the id/crc
+	// and every ArtFetcher-mirrored field byte-for-byte untouched.
+	pugi::xml_node node = game.child("archived");
+	if (!node)
+		node = game.append_child("archived");
+	node.text().set(archived ? "1" : "0");
+
+	if (!doc.save_file(xmlpath, "\t", pugi::format_default, pugi::encoding_utf8))
+	{
+		gprintf("RomID: failed to write sidecar '%s' for archive toggle\n", xmlpath);
+		return false;
+	}
 	return true;
 }

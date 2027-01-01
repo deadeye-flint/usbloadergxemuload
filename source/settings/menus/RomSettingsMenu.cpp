@@ -8,6 +8,7 @@
 #include "settings/CSettings.h"
 #include "settings/CRomConfig.h"
 #include "settings/RomArtPaths.h"
+#include "usbloader/RomList.h"
 #include "prompts/PromptWindows.h"
 #include "prompts/filebrowser.h"
 #include "language/gettext.h"
@@ -54,6 +55,10 @@ void RomSettingsMenu::BuildOptions()
 
 	Options->ClearList();
 	rows.clear();
+
+	//! --- Library ---
+	AddRow(ROW_NONE,         -1, tr("=== Library"));
+	AddRow(ROW_ARCHIVE_MODE, -1, tr("Show Archived Games"));
 
 	//! --- Banner cache ---
 	AddRow(ROW_NONE,           -1, tr("=== Banner Cache"));
@@ -112,6 +117,12 @@ void RomSettingsMenu::SetOptionValues()
 		{
 			case ROW_NONE:
 				Options->SetValue(i, "==--   ");
+				break;
+
+			case ROW_ARCHIVE_MODE:
+				// Any nonzero reads as ON (self-heals via the MAX_ON_OFF wrap in
+				// GetMenuInternal, same as the cache toggle below).
+				Options->SetValue(i, "%s", tr(OnOffText[Settings.RomArchiveMode ? 1 : 0]));
 				break;
 
 			case ROW_BNR_CACHE_PATH:
@@ -219,6 +230,14 @@ int RomSettingsMenu::GetMenuInternal()
 
 	switch (row.type)
 	{
+		case ROW_ARCHIVE_MODE:
+			// Global filter: OFF shows the normal library (non-archived ROMs),
+			// ON shows only archived ones. Drop the list so it rebuilds with the
+			// new filter on the next browse (see RomList::LoadROMList).
+			if (++Settings.RomArchiveMode >= MAX_ON_OFF) Settings.RomArchiveMode = 0;
+			RomList::Instance()->clear();
+			break;
+
 		case ROW_BNR_CACHE_PATH:
 			BrowseFor(Settings.RomBNRCachePath, sizeof(Settings.RomBNRCachePath), true);
 			break;

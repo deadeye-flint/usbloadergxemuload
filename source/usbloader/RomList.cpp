@@ -71,6 +71,16 @@ void RomList::LoadROMList(void)
 
 	gprintf("LoadROMList: %u system(s) configured\n", (unsigned int)RomConfig.Count());
 
+	// Every ROM on disk is scanned into `scanned` (and always recorded in the
+	// cache), but only those whose archived state matches the current mode are
+	// appended to HeaderList below — the display list is filtered, the library
+	// is not. Archived ROMs stay in their folders, so readdir sees them either
+	// way. `players`/`archived` are parallel to `scanned` (discHdr has no slot
+	// for them) and feed the cache + the GameTitles registration of survivors.
+	std::vector<struct discHdr> scanned;
+	std::vector<int> playersVec;
+	std::vector<char> archivedVec;
+
 	for (u32 s = 0; s < RomConfig.Count(); ++s)
 	{
 		const RomSystem *sys = RomConfig.GetSystem(s);
@@ -122,7 +132,9 @@ void RomList::LoadROMList(void)
 			// Full path to the ROM file lives directly in the header
 			snprintf(header.path, sizeof(header.path), "%s%s%s", sys->roms_path, sep, name);
 
-			HeaderList.push_back(header);
+			scanned.push_back(header);
+			playersVec.push_back(1);
+			archivedVec.push_back(0);
 			++systemCount;
 		}
 
@@ -132,18 +144,19 @@ void RomList::LoadROMList(void)
 		        sys->name, (unsigned int)systemCount, sys->roms_path);
 	}
 
-	// Resolve each ROM's content-addressed game ID plus the two other values the
-	// list needs: display title and player count. With "Cache Titles" on these
-	// are persisted in RomTitlesCache.bin (next to the Wii TitlesCache), so a
-	// settled library needs neither a sidecar parse nor a hash on later boots.
-	// Covers key off the filename, so the list is fully served from the cache;
-	// the sidecar's richer metadata is only parsed when a game's banner is shown.
+	// Resolve each ROM's content-addressed game ID plus the other values the
+	// list needs: display title, player count, and the archived flag. With
+	// "Cache Titles" on these are persisted in RomTitlesCache.bin (next to the
+	// Wii TitlesCache), so a settled library needs neither a sidecar parse nor a
+	// hash on later boots. Covers key off the filename, so the list is fully
+	// served from the cache; the sidecar's richer metadata is only parsed when a
+	// game's banner is shown.
 	CRomTitlesCache cache;
 	const bool useCache = (Settings.CacheTitles != 0);
 	if (useCache)
 		cache.Load(Settings.titlestxt_path);
 
-	std::vector<char> resolved(HeaderList.size(), 0);
+	std::vector<char> resolved(scanned.size(), 0);
 
 	// First pass: serve cache hits by path. No per-file stat() — the cache is
 	// trusted as long as the filename is still present (the readdir above already
@@ -153,21 +166,24 @@ void RomList::LoadROMList(void)
 	// ROMs that will actually hash (cache miss AND no sidecar) so the progress bar
 	// is sized to the slow subset. Hashing a 32MB GBA ROM is ~1-2s off USB/SD.
 	u32 toHash = 0;
-	for (u32 i = 0; i < HeaderList.size(); ++i)
+	for (u32 i = 0; i < scanned.size(); ++i)
 	{
-		struct discHdr &header = HeaderList[i];
+		struct discHdr &header = scanned[i];
 
 		char id[7];
 		std::string title;
 		int players = 1;
-		if (useCache && cache.Lookup(header.path, id, title, players))
+		bool archived = false;
+		if (useCache && cache.Lookup(header.path, id, title, players, archived))
 		{
 			memcpy(header.id, id, 6); // id[6] is not null-terminated in the header
 			if (!title.empty())
 				snprintf(header.title, sizeof(header.title), "%s", title.c_str());
-			// Register id->players so the "players" sort works (it reads GameTitles).
-			GameTitles.SetGameTitle(id, header.title, TITLETYPE_DEFAULT, "NULL", -1, players);
-			cache.Add(header.path, id, header.title, players);
+			playersVec[i] = players;
+			archivedVec[i] = archived ? 1 : 0;
+			// The cache always holds every ROM (archived or not), regardless of
+			// the display mode; the mode only filters HeaderList below.
+			cache.Add(header.path, id, header.title, players, archived);
 			resolved[i] = 1;
 			continue;
 		}
@@ -181,12 +197,12 @@ void RomList::LoadROMList(void)
 
 	// Second pass: resolve whatever the cache couldn't (sidecar read, else hash).
 	u32 hashed = 0;
-	for (u32 i = 0; i < HeaderList.size(); ++i)
+	for (u32 i = 0; i < scanned.size(); ++i)
 	{
 		if (resolved[i])
 			continue;
 
-		struct discHdr &header = HeaderList[i];
+		struct discHdr &header = scanned[i];
 		const char *name = strrchr(header.path, '/');
 		name = name ? name + 1 : header.path;
 
@@ -194,15 +210,17 @@ void RomList::LoadROMList(void)
 		std::string sidecarTitle;
 		bool didHash = false;
 		int players = 1;
-		if (ResolveRomGameID(header.path, name, id, &sidecarTitle, &didHash, &players))
+		bool archived = false;
+		if (ResolveRomGameID(header.path, name, id, &sidecarTitle, &didHash, &players, &archived))
 		{
 			memcpy(header.id, id, 6); // id[6] is not null-terminated
 			// Prefer the sidecar's canonical title over the raw filename.
 			if (!sidecarTitle.empty())
 				snprintf(header.title, sizeof(header.title), "%s", sidecarTitle.c_str());
-			GameTitles.SetGameTitle(id, header.title, TITLETYPE_DEFAULT, "NULL", -1, players);
+			playersVec[i] = players;
+			archivedVec[i] = archived ? 1 : 0;
 			if (useCache)
-				cache.Add(header.path, id, header.title, players);
+				cache.Add(header.path, id, header.title, players, archived);
 		}
 
 		if (didHash)
@@ -212,6 +230,31 @@ void RomList::LoadROMList(void)
 	if (toHash > 0)
 		ProgressStop();
 
+	// Build the display list: only the ROMs whose archived state matches the
+	// current mode. Normal mode (Settings.RomArchiveMode == 0) shows unarchived
+	// ROMs; archive mode shows only archived ones. GameTitles id->title/players
+	// is registered for displayed entries only (hidden ROMs need no sort row).
+	const bool archiveMode = (Settings.RomArchiveMode != 0);
+	for (u32 i = 0; i < scanned.size(); ++i)
+	{
+		if ((archivedVec[i] != 0) != archiveMode)
+			continue;
+
+		struct discHdr &header = scanned[i];
+		// Register id->players so the "players" sort works (it reads GameTitles).
+		// A CRC-derived id always starts 'a'-'e' (nonzero); a zero first byte
+		// means resolution hard-failed, so skip registration (GetTitle falls back
+		// to header->title) — matching the pre-archive behaviour.
+		if (header.id[0])
+		{
+			char id[7];
+			memcpy(id, header.id, 6);
+			id[6] = '\0';
+			GameTitles.SetGameTitle(id, header.title, TITLETYPE_DEFAULT, "NULL", -1, playersVec[i]);
+		}
+		HeaderList.push_back(header);
+	}
+
 	// We appended ROM id->title/players rows to GameTitles above; restore the
 	// by-GameID ordering its binary-search GetTitle() relies on.
 	GameTitles.SortTitleList();
@@ -219,6 +262,7 @@ void RomList::LoadROMList(void)
 	if (useCache)
 		cache.Save(Settings.titlestxt_path);
 
-	gprintf("LoadROMList: %u ROM(s) total (%u hashed)\n",
-	        (unsigned int)HeaderList.size(), (unsigned int)hashed);
+	gprintf("LoadROMList: %u ROM(s) shown of %u scanned (%u hashed, archive mode %s)\n",
+	        (unsigned int)HeaderList.size(), (unsigned int)scanned.size(),
+	        (unsigned int)hashed, archiveMode ? "ON" : "off");
 }

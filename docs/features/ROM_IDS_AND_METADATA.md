@@ -72,6 +72,18 @@ ArtFetcher GX writes a **rich** sidecar; the loader writes a **minimal** one (`<
 title, `<crc>`, EN `<title>`) when a ROM has none. The loader **never clobbers** an
 existing file.
 
+**The `<archived>` flag (loader-only, additive).** The ROM-launcher archive feature
+(see [ROM_LAUNCHER.md](ROM_LAUNCHER.md) §10) stores its durable state as an
+`<archived>1</archived>` element on the `<game>` node. This is the **source of truth**:
+it survives a title-cache clear (a cold rebuild re-reads it via `ResolveRomGameID`) and
+archiving **never moves or renames** the ROM file. It is **additive metadata only** —
+it does **not** participate in the CRC, the id, or any of the minimal-sidecar fields that
+mirror ArtFetcher GX, so the parity constraint in §1 is untouched. `ResolveRomGameID`
+takes a `bool *archived` out-param (false when absent); `RomSetArchived(rompath, bool)`
+sets/clears the element (creating a minimal sidecar first if the ROM has none). An
+external ArtFetcher GX rewrite that drops the element would simply un-archive the game;
+the user can re-archive — accepted.
+
 **On-boot flow (`RomList::LoadROMList`).** For each ROM: if a sidecar exists in the meta
 folder, read `<id>` (the hash is "cached" by the file's existence) and use the sidecar
 `<title>` for display; if absent, hash the ROM (header-stripped per §1), synthesize the
@@ -91,8 +103,13 @@ sidecar (see [ROM_ARTWORK.md](ROM_ARTWORK.md) §detail-banner).
 Resolving IDs by opening + parsing every sidecar on each boot is the dominant startup
 cost for a settled library. Mirroring the Wii list's `TitlesCache.bin`: when **Cache
 Titles** (`Settings.CacheTitles`) is ON, `LoadROMList()` persists each ROM's
-`{id, title, players}` keyed by full path in `RomTitlesCache.bin` (same folder as the
-Wii cache, `Settings.titlestxt_path`).
+`{id, title, players, archived}` keyed by full path in `RomTitlesCache.bin` (same folder
+as the Wii cache, `Settings.titlestxt_path`). The `archived` field is the fast path for
+the sidecar's `<archived>` flag (§2): a warm boot knows a ROM's archive state without
+re-parsing its sidecar. The cache **always records every ROM** (archived or not);
+archive mode only filters the *display* list — see [ROM_LAUNCHER.md](ROM_LAUNCHER.md)
+§10. Adding the field bumped the cache format to **v3** (a v2 file is discarded and
+re-resolved once from the sidecars).
 
 - **Cache hit** → set the `discHdr` with no sidecar open and no hash. The list (covers
   key off the filename, §ROM_ARTWORK) is fully served from the cache; the sidecar's

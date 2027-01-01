@@ -195,6 +195,7 @@ void CSettings::SetDefault()
 	GameWindowMode = GAMEWINDOW_BANNER;
 	CacheBNRFiles = ON;
 	CacheRomBNRFiles = ON;
+	RomArchiveMode = OFF; // normal library view; ON shows only archived ROMs
 	BannerAnimStart = BANNER_START_ON_ZOOM;
 	BannerGridSpeed = 25.6f; // pixel/frames
 	BannerZoomDuration = 30; // frames
@@ -478,6 +479,7 @@ bool CSettings::Save()
 	fprintf(file, "GameWindowMode = %d\n", GameWindowMode);
 	fprintf(file, "CacheBNRFiles = %d\n", CacheBNRFiles);
 	fprintf(file, "CacheRomBNRFiles = %d\n", CacheRomBNRFiles);
+	fprintf(file, "RomArchiveMode = %d\n", RomArchiveMode);
 	fprintf(file, "BannerAnimStart = %d\n", BannerAnimStart);
 	fprintf(file, "BannerGridSpeed = %g\n", BannerGridSpeed);
 	fprintf(file, "BannerZoomDuration = %d\n", BannerZoomDuration);
@@ -988,6 +990,10 @@ bool CSettings::SetSetting(char *name, char *value)
 	else if(strcmp(name, "CacheRomBNRFiles") == 0)
 	{
 		CacheRomBNRFiles = atoi(value);
+	}
+	else if(strcmp(name, "RomArchiveMode") == 0)
+	{
+		RomArchiveMode = atoi(value);
 	}
 	else if (strcmp(name, "InstallPartitions") == 0)
 	{
