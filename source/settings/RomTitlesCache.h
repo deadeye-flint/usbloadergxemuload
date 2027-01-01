@@ -15,8 +15,11 @@
 //! This mirrors the Wii game list's TitlesCache.bin convention exactly: a flat
 //! array of fixed-size records with a small version header, living in the same
 //! folder (Settings.titlestxt_path) and gated by the same "Cache Titles" option.
-//! Records are keyed by the ROM's full path; a file-size token invalidates an
-//! entry whose ROM has changed on disk. See docs/features/ROM_IDS_AND_METADATA.md.
+//! Records are keyed by the ROM's full path: an entry is trusted as long as that
+//! path is still present in the ROM folder (from the readdir the list build does
+//! anyway), so a warm boot needs NO per-file stat(). The cost is that an in-place
+//! replacement under the same filename is not noticed until the cache is cleared.
+//! See docs/features/ROM_IDS_AND_METADATA.md §3.
 
 typedef struct _RomCacheEntry
 {
@@ -24,7 +27,6 @@ typedef struct _RomCacheEntry
 	char GameID[7]; // 6-char base-62 id, NUL-terminated
 	char Title[64]; // display title (matches discHdr.title capacity)
 	int Players;    // from the sidecar's <input players=".."> (1 if unknown)
-	u32 Size;       // ROM file size: validity token for the cached id/title
 
 } ATTRIBUTE_PACKED RomCacheEntry;
 
@@ -36,12 +38,13 @@ class CRomTitlesCache
 		//! Load RomTitlesCache.bin from dir (the folder that also holds the Wii
 		//! TitlesCache). Safe when the file is absent or stale: lookups then miss.
 		void Load(const char *dir);
-		//! Fast in-memory lookup by ROM path. On a hit whose size token matches,
-		//! fills id (>= 7 bytes), title and players and returns true.
-		bool Lookup(const char *rompath, u32 size, char *id, std::string &title, int &players);
+		//! Fast in-memory lookup by ROM path. On a hit, fills id (>= 7 bytes),
+		//! title and players and returns true. Presence of the path is the only
+		//! validity test (no size token) — see the class note above.
+		bool Lookup(const char *rompath, char *id, std::string &title, int &players);
 		//! Record a ROM's resolved metadata so Save() can persist it. Call for
 		//! every current ROM (hit or miss) so removed ROMs drop out of the file.
-		void Add(const char *rompath, u32 size, const char *id, const char *title, int players);
+		void Add(const char *rompath, const char *id, const char *title, int players);
 		//! Write RomTitlesCache.bin if the set changed since Load().
 		void Save(const char *dir);
 

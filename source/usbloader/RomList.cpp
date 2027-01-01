@@ -9,7 +9,6 @@
 #include <strings.h>
 #include <stdio.h>
 #include <dirent.h>
-#include <sys/stat.h>
 
 #include "RomList.h"
 #include "RomID.h"
@@ -144,32 +143,31 @@ void RomList::LoadROMList(void)
 	if (useCache)
 		cache.Load(Settings.titlestxt_path);
 
-	std::vector<u32> sizes(HeaderList.size(), 0);
 	std::vector<char> resolved(HeaderList.size(), 0);
 
-	// First pass: stat each ROM and serve cache hits. Pre-count only the ROMs
-	// that will actually hash (cache miss AND no sidecar) so the progress bar is
-	// sized to the slow subset. Hashing a 32MB GBA ROM is ~1-2s off USB/SD.
+	// First pass: serve cache hits by path. No per-file stat() — the cache is
+	// trusted as long as the filename is still present (the readdir above already
+	// told us that), so a warm boot does zero stat()s. The cost is that an
+	// in-place replacement under the same filename isn't noticed until the cache
+	// is cleared; see docs/features/ROM_IDS_AND_METADATA.md §3. Pre-count only the
+	// ROMs that will actually hash (cache miss AND no sidecar) so the progress bar
+	// is sized to the slow subset. Hashing a 32MB GBA ROM is ~1-2s off USB/SD.
 	u32 toHash = 0;
 	for (u32 i = 0; i < HeaderList.size(); ++i)
 	{
 		struct discHdr &header = HeaderList[i];
 
-		struct stat st;
-		if (stat(header.path, &st) == 0)
-			sizes[i] = (u32)st.st_size;
-
 		char id[7];
 		std::string title;
 		int players = 1;
-		if (useCache && cache.Lookup(header.path, sizes[i], id, title, players))
+		if (useCache && cache.Lookup(header.path, id, title, players))
 		{
 			memcpy(header.id, id, 6); // id[6] is not null-terminated in the header
 			if (!title.empty())
 				snprintf(header.title, sizeof(header.title), "%s", title.c_str());
 			// Register id->players so the "players" sort works (it reads GameTitles).
 			GameTitles.SetGameTitle(id, header.title, TITLETYPE_DEFAULT, "NULL", -1, players);
-			cache.Add(header.path, sizes[i], id, header.title, players);
+			cache.Add(header.path, id, header.title, players);
 			resolved[i] = 1;
 			continue;
 		}
@@ -204,7 +202,7 @@ void RomList::LoadROMList(void)
 				snprintf(header.title, sizeof(header.title), "%s", sidecarTitle.c_str());
 			GameTitles.SetGameTitle(id, header.title, TITLETYPE_DEFAULT, "NULL", -1, players);
 			if (useCache)
-				cache.Add(header.path, sizes[i], id, header.title, players);
+				cache.Add(header.path, id, header.title, players);
 		}
 
 		if (didHash)

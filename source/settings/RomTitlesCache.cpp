@@ -5,7 +5,9 @@
 #include "gecko.h"
 
 // Bumped if the record layout changes; a mismatch discards the whole file.
-#define ROM_CACHE_VERSION 1
+// v2 dropped the per-ROM Size token (path-presence is now the only validity
+// test), so a v1 file is discarded and rebuilt once on the next boot.
+#define ROM_CACHE_VERSION 2
 
 void CRomTitlesCache::CachePath(const char *dir, std::string &out)
 {
@@ -54,13 +56,13 @@ void CRomTitlesCache::Load(const char *dir)
 	        (unsigned int)Old.size(), path.c_str());
 }
 
-bool CRomTitlesCache::Lookup(const char *rompath, u32 size, char *id, std::string &title, int &players)
+bool CRomTitlesCache::Lookup(const char *rompath, char *id, std::string &title, int &players)
 {
 	if (!rompath)
 		return false;
 
 	std::map<std::string, RomCacheEntry>::iterator it = Old.find(rompath);
-	if (it == Old.end() || it->second.Size != size)
+	if (it == Old.end())
 		return false;
 
 	memcpy(id, it->second.GameID, 6);
@@ -70,7 +72,7 @@ bool CRomTitlesCache::Lookup(const char *rompath, u32 size, char *id, std::strin
 	return true;
 }
 
-void CRomTitlesCache::Add(const char *rompath, u32 size, const char *id, const char *title, int players)
+void CRomTitlesCache::Add(const char *rompath, const char *id, const char *title, int players)
 {
 	if (!rompath || !id)
 		return;
@@ -81,13 +83,12 @@ void CRomTitlesCache::Add(const char *rompath, u32 size, const char *id, const c
 	snprintf(e.GameID, sizeof(e.GameID), "%s", id);
 	snprintf(e.Title, sizeof(e.Title), "%s", title ? title : "");
 	e.Players = players > 0 ? players : 1;
-	e.Size = size;
 
 	New.push_back(e);
 
-	// Dirty if this ROM is new, resized, or its id/title/players changed.
+	// Dirty if this ROM is new, or its id/title/players changed.
 	std::map<std::string, RomCacheEntry>::iterator it = Old.find(rompath);
-	if (it == Old.end() || it->second.Size != e.Size ||
+	if (it == Old.end() ||
 		memcmp(it->second.GameID, e.GameID, sizeof(e.GameID)) != 0 ||
 		it->second.Players != e.Players ||
 		strncmp(it->second.Title, e.Title, sizeof(e.Title)) != 0)

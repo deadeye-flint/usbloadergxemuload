@@ -92,7 +92,7 @@ Resolving IDs by opening + parsing every sidecar on each boot is the dominant st
 cost for a settled library. Mirroring the Wii list's `TitlesCache.bin`: when **Cache
 Titles** (`Settings.CacheTitles`) is ON, `LoadROMList()` persists each ROM's
 `{id, title, players}` keyed by full path in `RomTitlesCache.bin` (same folder as the
-Wii cache, `Settings.titlestxt_path`), with a file-size validity token.
+Wii cache, `Settings.titlestxt_path`).
 
 - **Cache hit** → set the `discHdr` with no sidecar open and no hash. The list (covers
   key off the filename, §ROM_ARTWORK) is fully served from the cache; the sidecar's
@@ -102,22 +102,38 @@ Wii cache, `Settings.titlestxt_path`), with a file-size validity token.
 - With caching **OFF**, the parse-every-boot behaviour is unchanged (fine for small
   libraries).
 
-### Rejected: directory-mtime scan gate
+### Validity = path presence, not a size token (no per-file `stat()`)
 
-The cache removes sidecar parses and content hashes on warm boots, but it still costs
-one `stat()` per ROM (the file-size validity token) plus the `readdir` walk. We explored
-skipping that entirely by gating the whole scan on each system directory's `st_mtime`
-(rebuild the list straight from the cache when no ROM dir is newer than the cache file).
+The cache is keyed by full ROM path, and **presence of the path is the only validity
+test**. The build still does one `readdir` per system folder (cheap, sequential), but it
+does **no per-file `stat()`** — so a warm boot on a settled library is `readdir` +
+in-memory map lookups, nothing more. `readdir` already tells us the filename set, which
+is all the cache key needs: added files miss (and get resolved), removed files simply
+aren't looked up (and drop out on the next `Save()`), renames look like an add + a
+remove.
 
-**This does not work on libfat.** A one-shot on-hardware probe (temporary code, since
-removed) created and deleted files in a FAT directory and re-`stat`ed it: **none** of
-`st_mtime`, `st_ctime`, or `st_atime` moved on add or delete (`st_ctime` is creation
-time, not POSIX status-change; `st_atime` is a date-only field). With no directory
-timestamp that reacts to its contents changing, the gate would miss added/removed ROMs —
-unsafe, so it was abandoned. Don't re-attempt it without first re-confirming libfat
-behaviour. (A safe alternative, if the per-file `stat()` cost ever matters, is to drop
-the size token and trust the cache on filename presence from `readdir` alone — a
-different tradeoff, not pursued here.)
+**Accepted blind spot:** an *in-place* replacement of a ROM under the **same filename**
+is not noticed — the path still hits the cache, so the stale `{id, title, players}` is
+served. Covers/launch key off the filename so they stay correct; only the synthetic id
+and display title would be stale. The manual **Clear Cache** action is the escape hatch
+(a dedicated "Rescan" could be added later). This is deliberate: the earlier design kept
+a file-size token (a `stat()` per ROM) purely to catch this case, but that `stat()` was
+the dominant repeating cost on FAT/USB, and catching same-name replacements wasn't worth
+paying it on every boot. Dropping the token bumped the cache format to v2 (a v1 file is
+discarded and rebuilt once).
+
+### Rejected alternative: directory-mtime scan gate
+
+Before the path-presence approach we explored skipping even the `readdir` by gating the
+whole scan on each system directory's `st_mtime` (trust the cache wholesale when no ROM
+dir is newer than the cache file). **This does not work on libfat.** A one-shot
+on-hardware probe (temporary code, since removed) created and deleted files in a FAT
+directory and re-`stat`ed it: **none** of `st_mtime`, `st_ctime`, or `st_atime` moved on
+add or delete (`st_ctime` is creation time, not POSIX status-change; `st_atime` is a
+date-only field). With no directory timestamp that reacts to its contents changing, the
+gate would miss added/removed ROMs — unsafe, so it was abandoned in favour of the
+`readdir` + path-presence scheme above. Don't re-attempt the mtime gate without first
+re-confirming libfat behaviour.
 
 ---
 
