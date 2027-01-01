@@ -448,23 +448,21 @@ int RomSettingsMenu::GetMenuInternal()
 			}
 			int next = (cur + 1) % (kNumBuiltinIcons + 1);
 			if (next < kNumBuiltinIcons)
-			{
 				snprintf(sys->icon, sizeof(sys->icon), "%s", kBuiltinIcons[next]);
-				RomConfig.Save();
-				InvalidateRomBanners();
-			}
 			else
 			{
-				// Custom slot: pick a PNG from disk. Leave unchanged if cancelled.
+				// Custom slot: pick a PNG from disk; a cancel advances to the first
+				// built-in (the slot after Custom) so the cycle never gets stuck on
+				// the last built-in.
 				char path[150];
 				snprintf(path, sizeof(path), "%s", RomIconIsCustom(sys->icon) ? sys->icon : "sd:/");
 				if (BrowseFor(path, sizeof(path), false) == 1)
-				{
 					snprintf(sys->icon, sizeof(sys->icon), "%s", path);
-					RomConfig.Save();
-					InvalidateRomBanners();
-				}
+				else
+					snprintf(sys->icon, sizeof(sys->icon), "%s", kBuiltinIcons[0]);
 			}
+			RomConfig.Save();
+			InvalidateRomBanners();
 			break;
 		}
 
