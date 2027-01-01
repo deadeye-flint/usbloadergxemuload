@@ -49,23 +49,34 @@ launch key off `title`/`path`, not the id, so they are unaffected.
 
 ## 2. The per-ROM sidecar XML
 
-Metadata lives next to each ROM as `<rom basename>.xml` — a single-`<game>` node
-shaped like a GameTDB/wiitdb entry:
+Metadata lives in the system's **metadata folder** as `<rom basename>.xml` — a
+single-`<game>` node shaped like a GameTDB/wiitdb entry:
 
 ```
 <id>, <crc>, <locale lang="EN"> <title>/<synopsis>, <developer>, <publisher>,
 <date>, <genre>, <rating>, <input>
 ```
 
+**Where it lives.** The folder is the system's `<meta>` path in `roms.xml`
+(`RomSystem::meta_path`), which defaults to a sibling of the ROM folder named
+`<romfolder>-meta` (ROMs in `usb1:/roms/gba/` → sidecars in `usb1:/roms/gba-meta/`).
+This keeps the ROM folders themselves free of the XML clutter. The single path builder
+is `RomSidecarPath()` (`source/usbloader/RomID.cpp`): it resolves the ROM's system via
+`RomConfig.GetSystemForROM()` and returns `<meta_path><basename>.xml`, so every reader
+and the writer route through the meta folder at once. The meta folder is created on
+demand (`CreateSubfolder`) before the first write. `CRomConfig::Load` self-populates an
+empty/absent `<meta>` with the default, so pre-`<meta>` configs migrate transparently.
+ArtFetcher GX (which generates the rich sidecars) targets the same meta folder.
+
 ArtFetcher GX writes a **rich** sidecar; the loader writes a **minimal** one (`<id>`,
 title, `<crc>`, EN `<title>`) when a ROM has none. The loader **never clobbers** an
 existing file.
 
-**On-boot flow (`RomList::LoadROMList`).** For each ROM: if a sidecar exists, read
-`<id>` (the hash is "cached" by the file's existence) and use the sidecar `<title>`
-for display; if absent, hash the ROM (header-stripped per §1), synthesize the ID, and
-write a minimal sidecar. A "Generating game IDs…" progress bar covers the first-boot
-hash of a freshly-added batch.
+**On-boot flow (`RomList::LoadROMList`).** For each ROM: if a sidecar exists in the meta
+folder, read `<id>` (the hash is "cached" by the file's existence) and use the sidecar
+`<title>` for display; if absent, hash the ROM (header-stripped per §1), synthesize the
+ID, and write a minimal sidecar. A "Generating game IDs…" progress bar covers the
+first-boot hash of a freshly-added batch.
 
 **Lookup / display.** The game-info screen (`source/prompts/gameinfo.cpp`) loads the
 sidecar directly via `GameTDB::LoadGameXMLFile()` — a single-`<game>` mode that
