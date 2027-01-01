@@ -104,13 +104,18 @@ void CRomTitlesCache::Add(const char *rompath, const char *id, const char *title
 
 void CRomTitlesCache::SetArchived(const char *dir, const char *rompath, bool archived)
 {
-	if (!rompath)
-		return;
-
 	// Load the single cache file, flip the one record, and write it back. The
 	// next scan then serves this ROM as a pure cache hit with the updated flag
 	// (no sidecar re-read), staying consistent with the durable sidecar.
 	Load(dir);
+	FlipArchived(rompath, archived);
+	CommitArchived(dir);
+}
+
+void CRomTitlesCache::FlipArchived(const char *rompath, bool archived)
+{
+	if (!rompath)
+		return;
 
 	std::map<std::string, RomCacheEntry>::iterator it = Old.find(rompath);
 	if (it == Old.end())
@@ -120,12 +125,18 @@ void CRomTitlesCache::SetArchived(const char *dir, const char *rompath, bool arc
 		return; // already in sync
 
 	it->second.Archived = archived ? 1 : 0;
+	dirty = true;
+}
 
-	// Rewrite the whole file from the loaded snapshot with the one flag changed.
+void CRomTitlesCache::CommitArchived(const char *dir)
+{
+	if (!dirty)
+		return;
+
+	// Rewrite the whole file from the loaded snapshot (with the flipped flags).
 	New.clear();
 	for (std::map<std::string, RomCacheEntry>::iterator i = Old.begin(); i != Old.end(); ++i)
 		New.push_back(i->second);
-	dirty = true;
 	Save(dir);
 }
 

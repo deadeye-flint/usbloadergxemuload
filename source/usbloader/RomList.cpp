@@ -14,6 +14,7 @@
 #include "RomID.h"
 #include "settings/CRomConfig.h"
 #include "settings/CSettings.h"
+#include "settings/CGameStatistics.h"
 #include "settings/GameTitles.h"
 #include "settings/RomTitlesCache.h"
 #include "settings/SettingsEnums.h"
@@ -265,4 +266,121 @@ void RomList::LoadROMList(void)
 	gprintf("LoadROMList: %u ROM(s) shown of %u scanned (%u hashed, archive mode %s)\n",
 	        (unsigned int)HeaderList.size(), (unsigned int)scanned.size(),
 	        (unsigned int)hashed, archiveMode ? "ON" : "off");
+}
+
+int RomList::ArchiveBulk(BulkArchive mode)
+{
+	// Operates on EVERY ROM on disk (both archived and not), independent of the
+	// current display mode — archived ROMs stay in their folders, so readdir
+	// sees them either way. Flips the durable sidecar flag per ROM and batches
+	// the title-cache fast-path updates into a single rewrite at the end.
+	CRomTitlesCache cache;
+	const bool useCache = (Settings.CacheTitles != 0);
+	if (useCache)
+		cache.Load(Settings.titlestxt_path);
+
+	// Pre-count for the progress bar (cheap: readdir only, no per-file stat()).
+	u32 total = 0;
+	for (u32 s = 0; s < RomConfig.Count(); ++s)
+	{
+		const RomSystem *sys = RomConfig.GetSystem(s);
+		if (!sys || sys->roms_path[0] == '\0')
+			continue;
+		DIR *d = opendir(sys->roms_path);
+		if (!d)
+			continue;
+		struct dirent *e;
+		while ((e = readdir(d)) != 0)
+			if (e->d_name[0] != '.' && isRomFile(e->d_name))
+				++total;
+		closedir(d);
+	}
+
+	if (total > 0)
+		StartProgress(tr("Updating archive..."), "", "", false, false);
+
+	int changed = 0;
+	u32 done = 0;
+	for (u32 s = 0; s < RomConfig.Count(); ++s)
+	{
+		const RomSystem *sys = RomConfig.GetSystem(s);
+		if (!sys || sys->roms_path[0] == '\0')
+			continue;
+
+		size_t len = strlen(sys->roms_path);
+		const char *sep = (len > 0 && sys->roms_path[len - 1] == '/') ? "" : "/";
+
+		DIR *dir_iter = opendir(sys->roms_path);
+		if (!dir_iter)
+			continue;
+
+		struct dirent *dirent;
+		while ((dirent = readdir(dir_iter)) != 0)
+		{
+			const char *name = dirent->d_name;
+			if (name[0] == '.' || !isRomFile(name))
+				continue;
+
+			if (total > 0)
+				ShowProgress(++done, total);
+
+			char path[300];
+			snprintf(path, sizeof(path), "%s%s%s", sys->roms_path, sep, name);
+
+			// Resolve id + current archived state (cache first, else sidecar).
+			char id[7];
+			std::string title;
+			int players = 1;
+			bool archived = false;
+			bool haveId = false;
+			if (useCache && cache.Lookup(path, id, title, players, archived))
+				haveId = true;
+			else
+			{
+				bool didHash = false;
+				if (ResolveRomGameID(path, name, id, &title, &didHash, &players, &archived))
+					haveId = true;
+			}
+
+			// Decide the new state. The RATED variants need the id to read the
+			// favorite star rank; without one they leave the ROM unchanged.
+			bool newState = archived;
+			switch (mode)
+			{
+				case BULK_ARCHIVE_ALL:   newState = true;  break;
+				case BULK_UNARCHIVE_ALL: newState = false; break;
+				case BULK_ARCHIVE_UNRATED:
+					if (haveId && GameStatistics.GetFavoriteRank(id) == 0)
+						newState = true;
+					break;
+				case BULK_UNARCHIVE_RATED:
+					if (haveId && GameStatistics.GetFavoriteRank(id) > 0)
+						newState = false;
+					break;
+			}
+
+			if (newState == archived)
+				continue;
+
+			if (RomSetArchived(path, newState))
+			{
+				if (useCache)
+					cache.FlipArchived(path, newState); // in-memory; committed below
+				++changed;
+			}
+		}
+		closedir(dir_iter);
+	}
+
+	if (total > 0)
+		ProgressStop();
+
+	if (useCache)
+		cache.CommitArchived(Settings.titlestxt_path); // single rewrite
+
+	clear(); // next browse rebuilds the filtered list
+
+	gprintf("RomList::ArchiveBulk: mode %d, %d ROM(s) changed of %u\n",
+	        (int)mode, changed, (unsigned int)total);
+	return changed;
 }

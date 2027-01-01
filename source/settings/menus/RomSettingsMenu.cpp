@@ -40,6 +40,19 @@ static const char * BaseName(const char *p)
 	return s ? s + 1 : p;
 }
 
+//! Confirm, run a bulk archive op over every ROM, then report how many changed.
+static void DoBulkArchive(RomList::BulkArchive mode, const char *title, const char *confirm)
+{
+	if (WindowPrompt(title, confirm, tr("Yes"), tr("Cancel")) != 1)
+		return;
+
+	int n = RomList::Instance()->ArchiveBulk(mode);
+
+	char msg[128];
+	snprintf(msg, sizeof(msg), "%i %s", n, tr("game(s) updated."));
+	WindowPrompt(title, msg, tr("OK"));
+}
+
 RomSettingsMenu::RomSettingsMenu()
 	: SettingsMenu(tr("ROM Settings"), &GuiOptions, MENU_NONE)
 {
@@ -57,8 +70,12 @@ void RomSettingsMenu::BuildOptions()
 	rows.clear();
 
 	//! --- Library ---
-	AddRow(ROW_NONE,         -1, tr("=== Library"));
-	AddRow(ROW_ARCHIVE_MODE, -1, tr("Show Archived Games"));
+	AddRow(ROW_NONE,            -1, tr("=== Library"));
+	AddRow(ROW_ARCHIVE_MODE,    -1, tr("Show Archived Games"));
+	AddRow(ROW_ARCHIVE_ALL,     -1, tr("Archive All Games"));
+	AddRow(ROW_UNARCHIVE_ALL,   -1, tr("Un-archive All Games"));
+	AddRow(ROW_ARCHIVE_UNRATED, -1, tr("Archive Non-rated Games"));
+	AddRow(ROW_UNARCHIVE_RATED, -1, tr("Un-archive Rated Games"));
 
 	//! --- Banner cache ---
 	AddRow(ROW_NONE,           -1, tr("=== Banner Cache"));
@@ -171,6 +188,10 @@ void RomSettingsMenu::SetOptionValues()
 				break;
 
 			//! Action rows have no value column.
+			case ROW_ARCHIVE_ALL:
+			case ROW_UNARCHIVE_ALL:
+			case ROW_ARCHIVE_UNRATED:
+			case ROW_UNARCHIVE_RATED:
 			case ROW_CLEAR_CACHE:
 			case ROW_AUTODETECT:
 			case ROW_ADD_SYSTEM:
@@ -236,6 +257,26 @@ int RomSettingsMenu::GetMenuInternal()
 			// new filter on the next browse (see RomList::LoadROMList).
 			if (++Settings.RomArchiveMode >= MAX_ON_OFF) Settings.RomArchiveMode = 0;
 			RomList::Instance()->clear();
+			break;
+
+		case ROW_ARCHIVE_ALL:
+			DoBulkArchive(RomList::BULK_ARCHIVE_ALL, tr("Archive All Games"),
+				tr("Archive every game? They stay installed (files are not moved) but drop out of your normal library."));
+			break;
+
+		case ROW_UNARCHIVE_ALL:
+			DoBulkArchive(RomList::BULK_UNARCHIVE_ALL, tr("Un-archive All Games"),
+				tr("Un-archive every game so they all show in your normal library again?"));
+			break;
+
+		case ROW_ARCHIVE_UNRATED:
+			DoBulkArchive(RomList::BULK_ARCHIVE_UNRATED, tr("Archive Non-rated Games"),
+				tr("Archive every game that has no favorite star rating? Rated games stay in your normal library."));
+			break;
+
+		case ROW_UNARCHIVE_RATED:
+			DoBulkArchive(RomList::BULK_UNARCHIVE_RATED, tr("Un-archive Rated Games"),
+				tr("Un-archive every game that has a favorite star rating?"));
 			break;
 
 		case ROW_BNR_CACHE_PATH:

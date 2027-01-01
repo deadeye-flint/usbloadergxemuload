@@ -50,7 +50,14 @@ class CRomTitlesCache
 		//! fast path) to match the sidecar after a per-game toggle, then persist.
 		//! A no-op if the path isn't cached (next scan resolves it). Loads/saves
 		//! the single file; keeps it consistent so the next scan is a pure hit.
+		//! (Convenience wrapper around Load + FlipArchived + CommitArchived.)
 		void SetArchived(const char *dir, const char *rompath, bool archived);
+		//! In-memory flip of one loaded record's archived flag (no write). Pairs
+		//! with CommitArchived() to batch many flips (a bulk archive operation)
+		//! into a single file rewrite. No-op if the path isn't loaded.
+		void FlipArchived(const char *rompath, bool archived);
+		//! Persist the loaded set if FlipArchived changed it (single rewrite).
+		void CommitArchived(const char *dir);
 		//! Write RomTitlesCache.bin if the set changed since Load().
 		void Save(const char *dir);
 

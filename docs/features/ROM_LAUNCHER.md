@@ -351,7 +351,7 @@ its own file browser → argv[1] device/path the emulator can't resolve (check t
 | `settings/SettingsEnums.h` | `TYPE_GAME_ROM`, `MODE_ROMS`, `DISP_ROMS` |
 | `settings/CRomConfig.{cpp,h}` | `roms.xml` store + `GenerateDefaults()` scanner; global `RomConfig` |
 | `settings/CSettings.{cpp,h}` | `Settings.RomArchiveMode` (the global archive-view toggle) |
-| `usbloader/RomList.{cpp,h}` | ROM `discHdr` singleton; `LoadROMList`, `isRomFile`; merged under `MODE_ROMS`; archive-mode display filter |
+| `usbloader/RomList.{cpp,h}` | ROM `discHdr` singleton; `LoadROMList`, `isRomFile`; merged under `MODE_ROMS`; archive-mode display filter; `ArchiveBulk` |
 | `usbloader/RomID.{cpp,h}` | game IDs + sidecars; `ResolveRomGameID` `archived` out-param; `RomSetArchived` writer |
 | `settings/RomTitlesCache.{cpp,h}` | title cache; `Archived` field (v3); `SetArchived` fast-path flip |
 | `homebrewboot/BootROM.{cpp,h}` | argv launch + device normalization + MEM2-safe ordering |
@@ -360,7 +360,7 @@ its own file browser → argv[1] device/path the emulator can't resolve (check t
 | `prompts/BannerWindow.cpp` | ROM detail banner; the per-game Settings→Archive/Un-archive menu |
 | `prompts/CheckboxPrompt.hpp` | `ShowSelectGames` macro extended with a 5th checkbox |
 | `themes/filelist.h` | `menu_button_rom(.png/_over.png)` registration |
-| `settings/menus/RomSettingsMenu.{cpp,hpp}` | the `roms.xml` editor + banner-cache controls + "Show Archived Games" toggle |
+| `settings/menus/RomSettingsMenu.{cpp,hpp}` | the `roms.xml` editor + banner-cache controls + "Show Archived Games" toggle + bulk archive actions |
 | `StartUpProcess.cpp` | startup `RomConfig.Load` + first-run `GenerateDefaults`+`Save` |
 | `usbloader/GetMissingGameFiles.cpp` | skip `TYPE_GAME_ROM` so synthetic IDs aren't queued for GameTDB downloads (see [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md)) |
 
@@ -379,6 +379,14 @@ already archived). A global **Show Archived Games** toggle lives in ROM Settings
 archive mode lists only archived ones. Because the displayed set is filtered by mode, a
 game on screen is archived **iff** the mode is ON — so the per-game action simply flips
 to the opposite of the current mode.
+
+ROM Settings also offers four **bulk** actions (`RomList::ArchiveBulk`), each behind a
+confirm prompt and reporting how many games changed: **Archive All** / **Un-archive
+All**, and — keyed off the favorite star rank (`GameStatistics`) — **Archive Non-rated**
+(archive every game with no star rating) / **Un-archive Rated** (un-archive every game
+that has one). The two "rated" variants only touch games in their target direction
+(Non-rated never un-archives a rated game, and vice-versa), so they compose into a
+"keep only my rated games visible" workflow.
 
 **Two-tier state (durable + fast).** Archived state is stored in two places with clear
 roles — see [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md) §2 (sidecar `<archived>`)
