@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include "StartUpProcess.h"
 #include "GUI/gui.h"
 #include "video.h"
@@ -299,13 +300,70 @@ void StartUpProcess::LoadIOS(u8 ios, bool boot)
 }
 
 // ===========================================================================
-// TEMPORARY — STEP 1 dir-mtime probe. DELETE this function (and its single call
-// in Execute()) once the dir-mtime scan-gate is in. It self-tests whether
-// libfat bumps a directory's st_mtime when an entry is added / removed inside
-// it, on a real FAT device, and prints a PASS/FAIL verdict via gprintf. The
-// planned "skip the per-file stat() storm" optimization is only SAFE if PASS.
+// TEMPORARY — STEP 1 dir-timestamp probe. DELETE this function (and its single
+// call in Execute()) once the scan-gate is in. It self-tests whether libfat
+// bumps a directory's timestamp when an entry is added / removed inside it, on
+// a real FAT device, and prints a PASS/FAIL verdict via gprintf. The planned
+// "skip the per-file stat() storm" optimization is only SAFE if a field passes.
 // It does not depend on the user touching ROMs or rebooting.
+//
+// We log ALL THREE stat timestamps (mtime / ctime / atime) at every step and
+// give a per-field verdict, because the gate just needs SOME field that reliably
+// moves on add+delete. NOTE: on libfat st_ctime is the entry's *creation* time
+// (not POSIX "status-changed"), so it is not expected to move for a directory —
+// it is logged only to rule it out conclusively rather than by assumption.
 // ===========================================================================
+// List `dir` via readdir (the same path the real scan walks) and log each entry
+// + the non-dot count, so we can confirm the add/delete actually committed to
+// disk — independent of whatever the directory timestamp does. Returns the count.
+static int probeListDir(const char *dir, const char *label)
+{
+	DIR *d = opendir(dir);
+	if (!d)
+	{
+		gprintf("MTIME PROBE: %s  opendir FAILED (errno %d)\n", label, errno);
+		return -1;
+	}
+	int n = 0;
+	struct dirent *e;
+	char names[256] = "";
+	while ((e = readdir(d)) != NULL)
+	{
+		if (e->d_name[0] == '.')
+			continue;
+		++n;
+		size_t used = strlen(names);
+		snprintf(names + used, sizeof(names) - used, "%s%s",
+		         used ? ", " : "", e->d_name);
+	}
+	closedir(d);
+	gprintf("MTIME PROBE: %s  readdir: %d entr(y/ies) [%s]\n", label, n, names);
+	return n;
+}
+
+// Stat `dir`, log all three timestamps (raw + human) and its readdir contents,
+// and return the timestamps.
+static void probeStatLog(const char *dir, const char *label,
+                         time_t *m, time_t *c, time_t *a)
+{
+	struct stat st;
+	*m = *c = *a = 0;
+	if (stat(dir, &st) != 0)
+	{
+		gprintf("MTIME PROBE: stat %s FAILED (errno %d)\n", label, errno);
+		return;
+	}
+	*m = st.st_mtime;
+	*c = st.st_ctime;
+	*a = st.st_atime;
+	gprintf("MTIME PROBE: %s  mtime=%ld ctime=%ld atime=%ld\n",
+	        label, (long)*m, (long)*c, (long)*a);
+	time_t v;
+	v = *m; gprintf("MTIME PROBE: %s  mtime human = %s", label, ctime(&v)); // ctime() adds '\n'
+	v = *c; gprintf("MTIME PROBE: %s  ctime human = %s", label, ctime(&v));
+	probeListDir(dir, label);
+}
+
 static void ProbeDirMtime(void)
 {
 	// 1. Pick a writable FAT base on the same device as the ROMs if possible:
@@ -351,49 +409,31 @@ static void ProbeDirMtime(void)
 	if ((f = fopen(fileA, "wb")) != NULL) { fwrite("hello", 1, 5, f); fclose(f); }
 	if ((f = fopen(fileB, "wb")) != NULL) { fwrite("world", 1, 5, f); fclose(f); }
 
-	struct stat st;
-	time_t t0 = 0, t1 = 0, t2 = 0, t3 = 0;
+	// Each step records all three fields: [0]=mtime [1]=ctime [2]=atime.
+	time_t t0[3] = {0}, t1[3] = {0}, t2[3] = {0}, t3[3] = {0};
 
-	if (stat(dir, &st) != 0) { gprintf("MTIME PROBE: stat t0 failed; ABORT\n"); return; }
-	t0 = st.st_mtime;
-	gprintf("MTIME PROBE: t0 (two files present) = %ld\n", (long)t0);
-	gprintf("MTIME PROBE: t0 human = %s", ctime(&t0)); // ctime() adds the '\n'
+	probeStatLog(dir, "t0 (two files present)", &t0[0], &t0[1], &t0[2]);
 
 	// 3. Sleep > FAT's 2s mtime granularity so a real update can't look unchanged.
 	sleep(5);
 
 	// 4. TEST ADD: create a third file, re-stat.
 	if ((f = fopen(fileC, "wb")) != NULL) { fwrite("add", 1, 3, f); fclose(f); }
-	if (stat(dir, &st) != 0) { gprintf("MTIME PROBE: stat t1 failed; ABORT\n"); return; }
-	t1 = st.st_mtime;
-	gprintf("MTIME PROBE: t1 (after ADD) = %ld\n", (long)t1);
-	gprintf("MTIME PROBE: t1 human = %s", ctime(&t1));
-	gprintf("MTIME PROBE: ADD bumped dir mtime? %s (t1 > t0: %ld > %ld)\n",
-	        (t1 > t0) ? "YES" : "NO", (long)t1, (long)t0);
+	probeStatLog(dir, "t1 (after ADD)   ", &t1[0], &t1[1], &t1[2]);
 
 	sleep(5);
 
 	// 5. TEST DELETE: remove that third file, re-stat.
 	remove(fileC);
-	if (stat(dir, &st) != 0) { gprintf("MTIME PROBE: stat t2 failed; ABORT\n"); return; }
-	t2 = st.st_mtime;
-	gprintf("MTIME PROBE: t2 (after DELETE) = %ld\n", (long)t2);
-	gprintf("MTIME PROBE: t2 human = %s", ctime(&t2));
-	gprintf("MTIME PROBE: DELETE bumped dir mtime? %s (t2 > t1: %ld > %ld)\n",
-	        (t2 > t1) ? "YES" : "NO", (long)t2, (long)t1);
+	probeStatLog(dir, "t2 (after DELETE)", &t2[0], &t2[1], &t2[2]);
 
 	sleep(5);
 
 	// 6. TEST IN-PLACE MODIFY: rewrite an existing file with different-length
-	//    content (same filename). Expected: NO dir-mtime change — this documents
-	//    the known blind spot; it is NOT counted as a failure.
+	//    content (same filename). Expected: NO dir-timestamp change — this
+	//    documents the known blind spot; it is NOT counted as a failure.
 	if ((f = fopen(fileA, "wb")) != NULL) { fwrite("a-much-longer-content", 1, 21, f); fclose(f); }
-	if (stat(dir, &st) != 0) { gprintf("MTIME PROBE: stat t3 failed; ABORT\n"); return; }
-	t3 = st.st_mtime;
-	gprintf("MTIME PROBE: t3 (after in-place MODIFY) = %ld\n", (long)t3);
-	gprintf("MTIME PROBE: t3 human = %s", ctime(&t3));
-	gprintf("MTIME PROBE: MODIFY changed dir mtime? %s (expected NO — known blind spot)\n",
-	        (t3 != t2) ? "YES" : "NO");
+	probeStatLog(dir, "t3 (after MODIFY)", &t3[0], &t3[1], &t3[2]);
 
 	// 7. Cleanup.
 	remove(fileA);
@@ -402,11 +442,25 @@ static void ProbeDirMtime(void)
 	if (rmdir(dir) != 0)
 		gprintf("MTIME PROBE: warning — could not rmdir '%s' (errno %d)\n", dir, errno);
 
-	// 8. Verdict: PASS only if BOTH ADD and DELETE bumped the dir mtime.
-	bool pass = (t1 > t0) && (t2 > t1);
-	gprintf("MTIME PROBE: VERDICT = %s — dir-mtime scan-gate is %s\n",
-	        pass ? "PASS" : "FAIL",
-	        pass ? "SAFE to implement" : "UNSAFE; do NOT implement");
+	// 8. Verdict, per field. A field is usable for the gate iff BOTH the ADD and
+	//    the DELETE bumped it (t1 > t0 AND t2 > t1). Use >= for MODIFY detection
+	//    only; for the gate we want a strict advance on add/delete.
+	static const char *names[3] = { "mtime", "ctime", "atime" };
+	bool anyPass = false;
+	for (int k = 0; k < 3; ++k)
+	{
+		bool add = t1[k] > t0[k];
+		bool del = t2[k] > t1[k];
+		bool mod = t3[k] != t2[k];
+		bool pass = add && del;
+		anyPass = anyPass || pass;
+		gprintf("MTIME PROBE: [%s] ADD=%s DELETE=%s MODIFY=%s  => %s\n",
+		        names[k], add ? "YES" : "no", del ? "YES" : "no",
+		        mod ? "YES" : "no", pass ? "USABLE" : "not usable");
+	}
+	gprintf("MTIME PROBE: VERDICT = %s — scan-gate is %s\n",
+	        anyPass ? "PASS" : "FAIL",
+	        anyPass ? "SAFE (use a USABLE field above)" : "UNSAFE; do NOT implement");
 }
 
 int StartUpProcess::Execute(bool quickGameBoot, bool isBadBoot)
