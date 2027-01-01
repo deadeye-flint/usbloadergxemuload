@@ -24,12 +24,22 @@ CRomConfig::~CRomConfig()
 {
 }
 
+// A built-in id is a bare token ("snes"); anything with a path separator or a
+// device prefix (sd:/, usb1:/) is a custom file path.
+static bool IsCustomPath(const char *s)
+{
+	return s && (strchr(s, '/') != NULL || strchr(s, ':') != NULL ||
+	             strchr(s, '\\') != NULL);
+}
+
 bool RomIconIsCustom(const char *icon)
 {
-	// A built-in id is a bare token ("snes"); anything with a path separator or
-	// a device prefix (sd:/, usb1:/) is a custom file path.
-	return icon && (strchr(icon, '/') != NULL || strchr(icon, ':') != NULL ||
-	                strchr(icon, '\\') != NULL);
+	return IsCustomPath(icon);
+}
+
+bool RomOverlayIsCustom(const char *overlay)
+{
+	return IsCustomPath(overlay);
 }
 
 void CRomConfig::RemoveAll()
@@ -140,6 +150,7 @@ bool CRomConfig::Load(const char *path)
 		snprintf(sys.title_path,      sizeof(sys.title_path),      "%s", node.child("titles").text().as_string(""));
 		snprintf(sys.effect,          sizeof(sys.effect),          "%s", node.child("effect").text().as_string(""));
 		snprintf(sys.icon,            sizeof(sys.icon),            "%s", node.child("icon").text().as_string(""));
+		snprintf(sys.overlay,         sizeof(sys.overlay),         "%s", node.child("overlay").text().as_string(""));
 
 		// Self-populate the metadata folder for configs predating <meta> (and
 		// hand-edits that omit it) so it is always concrete from here on.
@@ -186,6 +197,7 @@ bool CRomConfig::Save()
 		node.append_child("titles").append_child(pugi::node_pcdata).set_value(sys.title_path);
 		node.append_child("effect").append_child(pugi::node_pcdata).set_value(sys.effect);
 		node.append_child("icon").append_child(pugi::node_pcdata).set_value(sys.icon);
+		node.append_child("overlay").append_child(pugi::node_pcdata).set_value(sys.overlay);
 	}
 
 	bool ok = doc.save_file(ConfigPath.c_str());
@@ -340,9 +352,10 @@ bool CRomConfig::GenerateDefaults()
 
 					RomSystem sys;
 					memset(&sys, 0, sizeof(RomSystem));
-					snprintf(sys.name,   sizeof(sys.name),   "%s", ks.name);
-					snprintf(sys.icon,   sizeof(sys.icon),   "%s", ks.name); // built-in <name>.png
-					snprintf(sys.effect, sizeof(sys.effect), "%s", ks.effect);
+					snprintf(sys.name,    sizeof(sys.name),    "%s", ks.name);
+					snprintf(sys.icon,    sizeof(sys.icon),    "%s", ks.name); // built-in <name>.png
+					snprintf(sys.overlay, sizeof(sys.overlay), "%s", ks.name); // built-in ovl_<name>.png (if present)
+					snprintf(sys.effect,  sizeof(sys.effect),  "%s", ks.effect);
 					snprintf(sys.dol,    sizeof(sys.dol),    "%s", dolPath.c_str());
 
 					// ROMs: one subfolder per system under the data folder, keyed
@@ -423,10 +436,11 @@ bool CRomConfig::GenerateDefaults()
 
 				RomSystem sys;
 				memset(&sys, 0, sizeof(RomSystem));
-				snprintf(sys.name,   sizeof(sys.name),   "%s", ks.name);
-				snprintf(sys.icon,   sizeof(sys.icon),   "%s", ks.name); // built-in <name>.png
-				snprintf(sys.effect, sizeof(sys.effect), "%s", ks.effect);
-				snprintf(sys.dol,    sizeof(sys.dol),    "%s", dolPath.c_str());
+				snprintf(sys.name,    sizeof(sys.name),    "%s", ks.name);
+				snprintf(sys.icon,    sizeof(sys.icon),    "%s", ks.name); // built-in <name>.png
+				snprintf(sys.overlay, sizeof(sys.overlay), "%s", ks.name); // built-in ovl_<name>.png (if present)
+				snprintf(sys.effect,  sizeof(sys.effect),  "%s", ks.effect);
+				snprintf(sys.dol,     sizeof(sys.dol),     "%s", dolPath.c_str());
 
 				// ROMs path.
 				std::string romsPath;

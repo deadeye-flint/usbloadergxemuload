@@ -1,6 +1,7 @@
 /****************************************************************************
  * ROM Settings menu — ROM-launcher options: banner cache + user-managed
- * systems (add/remove, per-system paths, effect and channel icon). The menu is
+ * systems (add/remove, per-system paths, effect, channel icon and cover
+ * overlay). The menu is
  * the primary editor of roms.xml (see CRomConfig). Built as a dynamic,
  * sectioned OptionList (LoaderSettings style), so the rows are rebuilt whenever
  * the system list changes; a parallel `rows` table maps each visible row to the
@@ -42,6 +43,7 @@ class RomSettingsMenu : public SettingsMenu
 			ROW_SYS_TITLE,
 			ROW_SYS_EFFECT,
 			ROW_SYS_ICON,
+			ROW_SYS_OVERLAY,
 			ROW_SYS_REMOVE
 		};
 		struct RomRow { RomRowType type; int sysIndex; };

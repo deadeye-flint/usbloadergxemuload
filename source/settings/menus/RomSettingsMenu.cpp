@@ -33,6 +33,14 @@ static const char * kBuiltinIcons[] =
 };
 static const int kNumBuiltinIcons = sizeof(kBuiltinIcons) / sizeof(kBuiltinIcons[0]);
 
+//! Built-in cover overlays baked into the app (data/images/cover_overlay/ovl_<id>.png).
+//! Keep in sync with that folder. The menu cycles "(none)" + these + a "Custom" slot.
+static const char * kBuiltinOverlays[] =
+{
+	"gb", "gba", "gbc", "genesis", "nes", "snes"
+};
+static const int kNumBuiltinOverlays = sizeof(kBuiltinOverlays) / sizeof(kBuiltinOverlays[0]);
+
 //! Last path component (for displaying a custom icon compactly).
 static const char * BaseName(const char *p)
 {
@@ -108,6 +116,7 @@ void RomSettingsMenu::BuildOptions()
 		AddRow(ROW_SYS_TITLE,      (int)i, tr("Titles Folder"));
 		AddRow(ROW_SYS_EFFECT,     (int)i, tr("Effect"));
 		AddRow(ROW_SYS_ICON,       (int)i, tr("Icon"));
+		AddRow(ROW_SYS_OVERLAY,    (int)i, tr("Cover Overlay"));
 		AddRow(ROW_SYS_REMOVE,     (int)i, tr("Remove System"));
 	}
 
@@ -185,6 +194,14 @@ void RomSettingsMenu::SetOptionValues()
 					Options->SetValue(i, "%s", BaseName(sys->icon));
 				else
 					Options->SetValue(i, "%s", (sys && sys->icon[0]) ? sys->icon : tr("(none)"));
+				break;
+			case ROW_SYS_OVERLAY:
+				if (!sys || !sys->overlay[0])
+					Options->SetValue(i, "%s", tr("(none)"));
+				else if (RomOverlayIsCustom(sys->overlay))
+					Options->SetValue(i, "%s", BaseName(sys->overlay));
+				else
+					Options->SetValue(i, "%s", sys->overlay);
 				break;
 
 			//! Action rows have no value column.
@@ -444,6 +461,50 @@ int RomSettingsMenu::GetMenuInternal()
 				if (BrowseFor(path, sizeof(path), false) == 1)
 				{
 					snprintf(sys->icon, sizeof(sys->icon), "%s", path);
+					RomConfig.Save();
+					InvalidateRomBanners();
+				}
+			}
+			break;
+		}
+
+		case ROW_SYS_OVERLAY:
+		{
+			if (!sys) break;
+			// Slots: 0 = none, 1..N = built-in overlays, N+1 = Custom.
+			const int kSlots = kNumBuiltinOverlays + 2;
+			int cur;
+			if (!sys->overlay[0])
+				cur = 0;
+			else if (RomOverlayIsCustom(sys->overlay))
+				cur = kNumBuiltinOverlays + 1;
+			else
+			{
+				cur = kNumBuiltinOverlays + 1; // unmatched bare token -> treat as Custom
+				for (int i = 0; i < kNumBuiltinOverlays; ++i)
+					if (strcasecmp(sys->overlay, kBuiltinOverlays[i]) == 0) { cur = i + 1; break; }
+			}
+			int next = (cur + 1) % kSlots;
+			if (next == 0)
+			{
+				sys->overlay[0] = '\0'; // none
+				RomConfig.Save();
+				InvalidateRomBanners();
+			}
+			else if (next <= kNumBuiltinOverlays)
+			{
+				snprintf(sys->overlay, sizeof(sys->overlay), "%s", kBuiltinOverlays[next - 1]);
+				RomConfig.Save();
+				InvalidateRomBanners();
+			}
+			else
+			{
+				// Custom slot: pick a PNG from disk. Leave unchanged if cancelled.
+				char path[150];
+				snprintf(path, sizeof(path), "%s", RomOverlayIsCustom(sys->overlay) ? sys->overlay : "sd:/");
+				if (BrowseFor(path, sizeof(path), false) == 1)
+				{
+					snprintf(sys->overlay, sizeof(sys->overlay), "%s", path);
 					RomConfig.Save();
 					InvalidateRomBanners();
 				}

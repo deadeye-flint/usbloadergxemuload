@@ -23,11 +23,17 @@ typedef struct _RomSystem
 	char title_path[150];     // absolute title-screens folder (default: sibling of cover)
 	char effect[16];          // channel-icon effect family: "tv" | "dmg" | "" (base)
 	char icon[150];           // built-in icon id ("snes") OR a file path (custom)
+	char overlay[150];        // cover overlay: built-in id ("snes" -> ovl_snes.png)
+	                          // OR a file path (custom); "" = no overlay
 } RomSystem;
 
 //! True if `icon` names a custom file (contains a path separator or device
 //! prefix); false if it is a bare built-in resource id resolved as <icon>.png.
 bool RomIconIsCustom(const char *icon);
+
+//! True if `overlay` names a custom file (path separator / device prefix);
+//! false if it is a bare built-in id resolved as cover_overlay/ovl_<id>.png.
+bool RomOverlayIsCustom(const char *overlay);
 
 //! XML config store for roms.xml (<RomConfig><System name="..">..</System>..</>).
 //! The settings menu is the primary editor: Load() parses, Save() writes back,

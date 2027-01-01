@@ -249,16 +249,21 @@ in the grid. The ROM branch doesn't return the cover PNG directly — it runs it
 - **centre-crops + scales** the source to the standard Wii flat-cover size
   **160×224** (`ROM_COVER_W`/`ROM_COVER_H`, object-fit: cover — same crop math as
   `LoadTextureFromPngCropped` in §8), so every cover is the same size/aspect;
-- **composites a per-system overlay** on top if one is baked in: a transparent
-  frame/badge PNG `data/images/cover_overlay/ovl_<name>.png`, keyed by the system's
-  short `name` (`snes` → `ovl_snes.png`), looked up case-insensitively via
-  `Resources::GetFile`. Missing overlay → plain normalised cover. **Why the `ovl_`
-  prefix:** the baked-resource namespace is flat *and* the devkitPPC data→object step
-  derives a C symbol from the basename, so a bare `snes.png` would collide with
-  `icon_system/snes.png` (§2) at link time and in `Resources`. The prefix keeps the
-  basenames unique. New overlays live in `data/images/cover_overlay/` and are wired into
-  the build by `filelist.sh` + the `DATA` list in the `Makefile` (a rebuild is needed to
-  add one).
+- **composites a per-system overlay** on top, selected by the system's **`overlay`**
+  field (like `icon`, §2 — user-set in ROM Settings → "Cover Overlay", persisted in
+  `roms.xml`). The field is either a **built-in** id baked in as
+  `data/images/cover_overlay/ovl_<id>.png` (`snes` → `ovl_snes.png`, looked up
+  case-insensitively via `Resources::GetFile`) or a **custom** file path on SD/USB
+  (`RomOverlayIsCustom`, mirroring `RomIconIsCustom`); empty = no overlay. A missing
+  built-in/custom file → plain normalised cover. The menu cycles "(none)" + the
+  built-in overlays (`kBuiltinOverlays`, keep in sync with the folder) + a Custom file
+  picker; `GenerateDefaults` seeds `overlay` to the system name so fresh configs pick up
+  any baked overlay automatically. **Why the `ovl_` prefix on the baked files:** the
+  baked-resource namespace is flat *and* the devkitPPC data→object step derives a C
+  symbol from the basename, so a bare `snes.png` would collide with `icon_system/snes.png`
+  (§2) at link time and in `Resources`. New built-in overlays live in
+  `data/images/cover_overlay/` and are wired into the build by `filelist.sh` + the `DATA`
+  list in the `Makefile` (a rebuild is needed to add one; custom overlays need no rebuild).
 
 **Cache.** The composed result is written to SD as a plain PNG at
 `{RomBNRCachePath}<id>.cv<REV>.png` (`<id>` = the ROM's CRC-derived 6-char `header->id`,

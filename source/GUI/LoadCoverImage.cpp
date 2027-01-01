@@ -116,19 +116,44 @@ static GuiImageData *LoadComposedRomCover(struct discHdr *header,
 	char id[7];
 	snprintf(id, sizeof(id), "%.6s", (char *)header->id);
 
+	// Resolve the per-system cover overlay (user-selectable in ROM Settings). The
+	// system's `overlay` field is either a built-in id (baked in as
+	// cover_overlay/ovl_<id>.png) or a custom file path on SD/USB; "" = no overlay.
+	// A custom file factors into cache freshness below; built-in overlays change
+	// only with the app, which ROM_COVER_REV covers.
+	const char *customOverlay = NULL;    // non-NULL -> a custom overlay file to read
+	char builtinOverlay[64] = {};        // non-empty -> a baked Resources key
+	if (sys && sys->overlay[0])
+	{
+		if (RomOverlayIsCustom(sys->overlay))
+			customOverlay = sys->overlay;
+		else
+			snprintf(builtinOverlay, sizeof(builtinOverlay), "ovl_%s.png", sys->overlay);
+	}
+
 	char cachePath[128] = {};
 	const bool useCache = Settings.CacheRomBNRFiles && Settings.RomBNRCachePath[0];
 	if (useCache)
 		snprintf(cachePath, sizeof(cachePath), "%s%s.cv%d.png",
 		         Settings.RomBNRCachePath, id, ROM_COVER_REV);
 
-	// Cache hit: the composed PNG exists and is not older than its source cover.
-	if (useCache && CheckFile(cachePath) && FileMTime(cachePath) >= FileMTime(coverPath))
+	// Cache hit: the composed PNG exists and is at least as new as every source it
+	// was built from (the cover, plus a custom overlay file if any).
+	if (useCache && CheckFile(cachePath))
 	{
-		GuiImageData *img = new (std::nothrow) GuiImageData(cachePath);
-		if (img && img->GetImage())
-			return img;
-		delete img;
+		time_t stamp = FileMTime(coverPath);
+		if (customOverlay)
+		{
+			time_t o = FileMTime(customOverlay);
+			if (o > stamp) stamp = o;
+		}
+		if (FileMTime(cachePath) >= stamp)
+		{
+			GuiImageData *img = new (std::nothrow) GuiImageData(cachePath);
+			if (img && img->GetImage())
+				return img;
+			delete img;
+		}
 	}
 
 	u8 *coverBuf = NULL;
@@ -136,21 +161,27 @@ static GuiImageData *LoadComposedRomCover(struct discHdr *header,
 	if (!coverSize)
 		return NULL;
 
-	// Optional per-system overlay, baked into the app as cover_overlay/ovl_<name>.png
-	// (keyed by the system's short name, matched case-insensitively by Resources).
+	// Overlay bytes: baked Resources (borrowed, must not free) or a custom file
+	// (owned, freed after compose).
 	const u8 *overlayBuf = NULL;
 	u32 overlaySize = 0;
-	if (sys && sys->name[0])
+	u8 *overlayOwned = NULL;
+	if (builtinOverlay[0])
 	{
-		char ovName[48];
-		snprintf(ovName, sizeof(ovName), "ovl_%s.png", sys->name);
-		overlayBuf = Resources::GetFile(ovName);
-		overlaySize = Resources::GetFileSize(ovName);
+		overlayBuf = Resources::GetFile(builtinOverlay);
+		overlaySize = Resources::GetFileSize(builtinOverlay);
+	}
+	else if (customOverlay && CheckFile(customOverlay))
+	{
+		overlaySize = ReadAll(customOverlay, &overlayOwned);
+		overlayBuf = overlayOwned;
 	}
 
 	int pngSize = 0;
 	void *png = ComposeRomCoverPng(coverBuf, coverSize, overlayBuf, overlaySize, &pngSize);
 	free(coverBuf);
+	if (overlayOwned)
+		free(overlayOwned);
 	if (!png)
 		return NULL;
 
