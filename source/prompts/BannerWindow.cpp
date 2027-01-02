@@ -123,7 +123,7 @@ BannerWindow::BannerWindow(GameBrowseMenu *m, struct discHdr *header)
 	for (int i = 0; i < MAX_VARIANT_LINES; ++i)
 	{
 		variantTxt[i] = new GuiText((char *) NULL, 16, (GXColor) {0, 0, 0, 255});
-		variantTxt[i]->SetAlignment(ALIGN_RIGHT, ALIGN_MIDDLE);
+		variantTxt[i]->SetAlignment(ALIGN_CENTER, ALIGN_MIDDLE);
 		variantTxt[i]->SetVisible(false);
 	}
 
@@ -457,10 +457,13 @@ void BannerWindow::ChangeGame(bool playsound)
 	const std::vector<RomVariant> *variants =
 		(header->type == TYPE_GAME_ROM) ? RomList::Instance()->GetVariants(header) : NULL;
 	float pcY = thInt("215 - banner window play count pos y") - Settings.AdjustOverscanY / 1.25;
+	// Positions are offsets from the window centre (ALIGN_CENTER), matching the
+	// favourite stars — ALIGN_LEFT/RIGHT would anchor to the screen edges and push
+	// the text off-screen.
 	if (variants)
 	{
-		playcntTxt->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
-		playcntTxt->SetPosition(-200, pcY);
+		playcntTxt->SetAlignment(ALIGN_CENTER, ALIGN_MIDDLE);
+		playcntTxt->SetPosition(-140, pcY);
 
 		int n = (int) variants->size();
 		if (n > MAX_VARIANT_LINES)
@@ -475,7 +478,8 @@ void BannerWindow::ChangeGame(bool playsound)
 				variantTxt[i]->SetColor(isActive ? (GXColor) {0, 60, 220, 255}
 				                                 : (GXColor) {110, 110, 110, 255});
 				variantTxt[i]->SetFontSize(isActive ? 18 : 15);
-				variantTxt[i]->SetPosition(200, (int)(pcY + (i - (n - 1) / 2.0f) * 20));
+				variantTxt[i]->SetAlignment(ALIGN_CENTER, ALIGN_MIDDLE);
+				variantTxt[i]->SetPosition(140, (int)(pcY + (i - (n - 1) / 2.0f) * 18));
 				variantTxt[i]->SetVisible(true);
 			}
 			else
@@ -802,6 +806,13 @@ int BannerWindow::MainLoop()
 			reducedVol = false;
 		}
 	}
+
+	// If an action already decided to exit (back / settings / switch / archive),
+	// return now. A ROM settings action may have called RomList::clear(), which
+	// frees the vector gameList points into — so touching gameList[gameSelected]
+	// below would be a use-after-free. The caller rebuilds the list on return.
+	if (returnVal != -1)
+		return returnVal;
 
 	struct discHdr *header = gameList[gameSelected];
 	for (int i = 0; i < FAVORITE_STARS; ++i)
