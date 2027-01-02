@@ -2,8 +2,20 @@
 #define _ROMLIST_H_
 
 #include <vector>
+#include <map>
+#include <string>
 #include <gccore.h>
 #include "usbloader/disc.h"
+
+//! One regional variant of a grouped game (see docs/features/ROM_LAUNCHER.md §11).
+//! Built in memory on each scan; exposed for the detail banner's version list.
+struct RomVariant
+{
+	std::string path;   //!< full ROM path (launch + cover key)
+	char id[7];         //!< content CRC id (keys this variant's shared stats)
+	bool archived;      //!< the variant's durable <archived> flag
+	std::string label;  //!< region/variant label for display ("USA", "Europe", …)
+};
 
 //! Owns the ROM-launcher game list: the synthesized discHdr entries built by
 //! scanning the roms.xml directories (one per configured system). This is a
@@ -36,12 +48,25 @@ public:
 	//! Drop the list and release its memory.
 	void clear(void);
 
+	//! The regional variants of the group the given (shown, active) header belongs
+	//! to, or NULL when the header is not a grouped ROM (grouping off, or a single
+	//! version). Valid only while the current list stands (invalidated by clear()).
+	//! The returned vector always has >= 2 entries. See docs/features/ROM_LAUNCHER.md §11.
+	const std::vector<RomVariant> *GetVariants(const struct discHdr *header);
+
 	//! Is this dir-entry name a ROM one of the GX emulators can launch?
 	static bool isRomFile(const char *filename);
 
 private:
 	static RomList *instance;
 	std::vector<struct discHdr> HeaderList;
+
+	//! Regional-variant grouping, rebuilt on every LoadROMList (empty when grouping
+	//! is off). Groups are keyed internally by "<sysIndex>\x1f<normalized title>";
+	//! only groups with >= 2 variants are stored. pathToGroupKey maps every member
+	//! ROM path to its group key so GetVariants() resolves from the shown header.
+	std::map<std::string, std::vector<RomVariant> > variantGroups;
+	std::map<std::string, std::string> pathToGroupKey;
 };
 
 #endif

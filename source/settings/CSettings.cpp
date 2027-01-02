@@ -196,6 +196,7 @@ void CSettings::SetDefault()
 	CacheBNRFiles = ON;
 	CacheRomBNRFiles = ON;
 	RomArchiveMode = OFF; // normal library view; ON shows only archived ROMs
+	RomGroupVariants = ON; // collapse regional variants into one library entry
 	BannerAnimStart = BANNER_START_ON_ZOOM;
 	BannerGridSpeed = 25.6f; // pixel/frames
 	BannerZoomDuration = 30; // frames
@@ -480,6 +481,7 @@ bool CSettings::Save()
 	fprintf(file, "CacheBNRFiles = %d\n", CacheBNRFiles);
 	fprintf(file, "CacheRomBNRFiles = %d\n", CacheRomBNRFiles);
 	fprintf(file, "RomArchiveMode = %d\n", RomArchiveMode);
+	fprintf(file, "RomGroupVariants = %d\n", RomGroupVariants);
 	fprintf(file, "BannerAnimStart = %d\n", BannerAnimStart);
 	fprintf(file, "BannerGridSpeed = %g\n", BannerGridSpeed);
 	fprintf(file, "BannerZoomDuration = %d\n", BannerZoomDuration);
@@ -994,6 +996,10 @@ bool CSettings::SetSetting(char *name, char *value)
 	else if(strcmp(name, "RomArchiveMode") == 0)
 	{
 		RomArchiveMode = atoi(value);
+	}
+	else if(strcmp(name, "RomGroupVariants") == 0)
+	{
+		RomGroupVariants = atoi(value);
 	}
 	else if (strcmp(name, "InstallPartitions") == 0)
 	{

@@ -16,6 +16,7 @@
 #include "prompts/PromptWindows.h"
 #include "prompts/gameinfo.h"
 #include "homebrewboot/BootROM.h"
+#include "usbloader/RomList.h"
 #include "language/gettext.h"
 #include "system/IosLoader.h"
 #include "menu/menus.h"
@@ -753,6 +754,21 @@ int GameWindow::MainLoop()
 	return returnVal;
 }
 
+//! Copy the active ROM's play count onto every regional variant of its group so
+//! the shared count survives a variant switch (see RomList::GetVariants). No-op
+//! when the header is not a grouped ROM. Does not Save() — the caller does.
+static void PropagateRomPlayCount(struct discHdr *header)
+{
+	const std::vector<RomVariant> *vs = RomList::Instance()->GetVariants(header);
+	if (!vs)
+		return;
+
+	int count = GameStatistics.GetPlayCount(header->id);
+	for (size_t k = 0; k < vs->size(); ++k)
+		if ((*vs)[k].id[0])
+			GameStatistics.SetPlayCount((*vs)[k].id, count);
+}
+
 void GameWindow::BootGame(struct discHdr *header)
 {
 	wiilight(0);
@@ -763,12 +779,17 @@ void GameWindow::BootGame(struct discHdr *header)
 	{
 		// Count the play before launching; BootROM does not return on success
 		// (it boots straight into the emulator). Roll back only if it fails.
+		// Play count is shared across a game's regional variants: bump the active
+		// one, then propagate the new total to the whole group (kept in sync — see
+		// RomList / docs/features/ROM_LAUNCHER.md §11). A no-op when not grouped.
 		GameStatistics.SetPlayCount(header->id, GameStatistics.GetPlayCount(header->id) + 1);
+		PropagateRomPlayCount(header);
 		GameStatistics.Save();
 
 		if (BootROM(header) < 0)
 		{
 			GameStatistics.SetPlayCount(header->id, GameStatistics.GetPlayCount(header->id) - 1);
+			PropagateRomPlayCount(header);
 			GameStatistics.Save();
 			WindowPrompt(tr("Error"), tr("Could not launch this ROM. Check the ROM settings and that the emulator DOL exists."), tr("OK"));
 		}

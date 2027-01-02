@@ -79,6 +79,7 @@ void RomSettingsMenu::BuildOptions()
 
 	//! --- Library ---
 	AddRow(ROW_NONE,            -1, tr("=== Library"));
+	AddRow(ROW_GROUP_VARIANTS,  -1, tr("Group Regional Variants"));
 	AddRow(ROW_ARCHIVE_MODE,    -1, tr("Show Archived Games"));
 	AddRow(ROW_ARCHIVE_ALL,     -1, tr("Archive All Games"));
 	AddRow(ROW_UNARCHIVE_ALL,   -1, tr("Un-archive All Games"));
@@ -143,6 +144,12 @@ void RomSettingsMenu::SetOptionValues()
 		{
 			case ROW_NONE:
 				Options->SetValue(i, "==--   ");
+				break;
+
+			case ROW_GROUP_VARIANTS:
+				// ON collapses regional variants (USA/Europe/…) of the same game
+				// into one library entry; OFF lists every ROM file separately.
+				Options->SetValue(i, "%s", tr(OnOffText[Settings.RomGroupVariants ? 1 : 0]));
 				break;
 
 			case ROW_ARCHIVE_MODE:
@@ -268,6 +275,14 @@ int RomSettingsMenu::GetMenuInternal()
 
 	switch (row.type)
 	{
+		case ROW_GROUP_VARIANTS:
+			// Toggle regional-variant grouping. Drop the list so the next browse
+			// rebuilds it: ON regroups and reconciles active flags, OFF lists every
+			// ROM file flat again (see RomList::LoadROMList).
+			if (++Settings.RomGroupVariants >= MAX_ON_OFF) Settings.RomGroupVariants = 0;
+			RomList::Instance()->clear();
+			break;
+
 		case ROW_ARCHIVE_MODE:
 			// Global filter: OFF shows the normal library (non-archived ROMs),
 			// ON shows only archived ones. Drop the list so it rebuilds with the

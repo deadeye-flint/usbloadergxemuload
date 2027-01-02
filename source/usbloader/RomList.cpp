@@ -8,6 +8,7 @@
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
+#include <ctype.h>
 #include <dirent.h>
 
 #include "RomList.h"
@@ -63,6 +64,72 @@ void RomList::clear(void)
 {
 	HeaderList.clear();
 	std::vector<struct discHdr>().swap(HeaderList);
+	variantGroups.clear();
+	pathToGroupKey.clear();
+}
+
+// --- Regional-variant grouping helpers (see docs/features/ROM_LAUNCHER.md §11) --
+//
+// Title normalization lives in RomID (RomNormalizeTitle): it is written into the
+// minimal sidecar's <title> at generation AND re-applied here at scan time as the
+// canonical, self-healing group key, so one set of rules serves both.
+
+// The per-variant label shown in the detail banner: the first parenthesized tag
+// of the filename ("Zelda (USA).sfc" -> "USA"), else the filename without ext.
+static void RomVariantLabel(const char *rompath, std::string &out)
+{
+	const char *base = strrchr(rompath, '/');
+	base = base ? base + 1 : rompath;
+
+	const char *op = strchr(base, '(');
+	if (op)
+	{
+		const char *cp = strchr(op, ')');
+		if (cp && cp > op + 1)
+		{
+			out.assign(op + 1, cp - (op + 1));
+			return;
+		}
+	}
+
+	std::string s(base);
+	size_t dot = s.rfind('.');
+	if (dot != std::string::npos)
+		s.erase(dot);
+	out = s;
+}
+
+// Preference order for auto-picking a group's active variant when none is set
+// (lower = preferred). Purely the initial default — once a user picks a variant
+// it sticks. Substring match on the lower-cased region label.
+static int RomRegionRank(const std::string &label)
+{
+	std::string l;
+	for (size_t i = 0; i < label.size(); ++i)
+		l += (char)tolower((unsigned char)label[i]);
+
+	if (l.find("germany") != std::string::npos) return 0;
+	if (l.find("europe")  != std::string::npos) return 1;
+	if (l.find("world")   != std::string::npos) return 2;
+	if (l.find("usa")     != std::string::npos) return 3;
+	if (l.find("japan")   != std::string::npos) return 4;
+	return 5;
+}
+
+const std::vector<RomVariant> *RomList::GetVariants(const struct discHdr *header)
+{
+	if (!header)
+		return NULL;
+
+	std::map<std::string, std::string>::iterator g = pathToGroupKey.find(header->path);
+	if (g == pathToGroupKey.end())
+		return NULL;
+
+	std::map<std::string, std::vector<RomVariant> >::iterator v = variantGroups.find(g->second);
+	if (v == variantGroups.end() || v->second.size() < 2)
+		return NULL;
+
+	return &v->second;
 }
 
 void RomList::LoadROMList(void)
@@ -81,6 +148,8 @@ void RomList::LoadROMList(void)
 	std::vector<struct discHdr> scanned;
 	std::vector<int> playersVec;
 	std::vector<char> archivedVec;
+	std::vector<char> activeVec;  // sidecar <activevariant> flag (grouping)
+	std::vector<int> sysVec;      // owning system index (grouping is per-system)
 
 	for (u32 s = 0; s < RomConfig.Count(); ++s)
 	{
@@ -136,6 +205,8 @@ void RomList::LoadROMList(void)
 			scanned.push_back(header);
 			playersVec.push_back(1);
 			archivedVec.push_back(0);
+			activeVec.push_back(0);
+			sysVec.push_back((int)s);
 			++systemCount;
 		}
 
@@ -175,16 +246,17 @@ void RomList::LoadROMList(void)
 		std::string title;
 		int players = 1;
 		bool archived = false;
-		if (useCache && cache.Lookup(header.path, id, title, players, archived))
+		bool active = false;
+		if (useCache && cache.Lookup(header.path, id, title, players, archived, active))
 		{
 			memcpy(header.id, id, 6); // id[6] is not null-terminated in the header
 			if (!title.empty())
 				snprintf(header.title, sizeof(header.title), "%s", title.c_str());
 			playersVec[i] = players;
 			archivedVec[i] = archived ? 1 : 0;
-			// The cache always holds every ROM (archived or not), regardless of
-			// the display mode; the mode only filters HeaderList below.
-			cache.Add(header.path, id, header.title, players, archived);
+			activeVec[i] = active ? 1 : 0;
+			// The cache is (re)built in a single pass after grouping below, which
+			// may reconcile the active flag — so it is not Add()ed here.
 			resolved[i] = 1;
 			continue;
 		}
@@ -212,7 +284,8 @@ void RomList::LoadROMList(void)
 		bool didHash = false;
 		int players = 1;
 		bool archived = false;
-		if (ResolveRomGameID(header.path, name, id, &sidecarTitle, &didHash, &players, &archived))
+		bool active = false;
+		if (ResolveRomGameID(header.path, name, id, &sidecarTitle, &didHash, &players, &archived, &active))
 		{
 			memcpy(header.id, id, 6); // id[6] is not null-terminated
 			// Prefer the sidecar's canonical title over the raw filename.
@@ -220,8 +293,8 @@ void RomList::LoadROMList(void)
 				snprintf(header.title, sizeof(header.title), "%s", sidecarTitle.c_str());
 			playersVec[i] = players;
 			archivedVec[i] = archived ? 1 : 0;
-			if (useCache)
-				cache.Add(header.path, id, header.title, players, archived);
+			activeVec[i] = active ? 1 : 0;
+			// cache.Add is deferred to the single post-grouping pass below.
 		}
 
 		if (didHash)
@@ -231,17 +304,153 @@ void RomList::LoadROMList(void)
 	if (toHash > 0)
 		ProgressStop();
 
-	// Build the display list: only the ROMs whose archived state matches the
-	// current mode. Normal mode (Settings.RomArchiveMode == 0) shows unarchived
-	// ROMs; archive mode shows only archived ones. GameTitles id->title/players
-	// is registered for displayed entries only (hidden ROMs need no sort row).
+	// --- Regional-variant grouping + shared-state reconcile (docs §11) ---------
+	// With grouping on, ROMs that normalize to the same title within one system
+	// are variants of one game: only the active variant is shown, and favourite
+	// rank + play count are kept in sync across the group (max-merge, idempotent).
+	std::vector<char> hiddenVec(scanned.size(), 0);
+	variantGroups.clear();
+	pathToGroupKey.clear();
+	bool statsDirty = false;
+
+	if (Settings.RomGroupVariants)
+	{
+		std::map<std::string, std::vector<u32> > buckets;
+		for (u32 i = 0; i < scanned.size(); ++i)
+		{
+			char norm[64];
+			RomNormalizeTitle(scanned[i].title, norm, sizeof(norm));
+			char pfx[16];
+			snprintf(pfx, sizeof(pfx), "%d\x1f", sysVec[i]);
+			std::string key = pfx;
+			for (const char *p = norm; *p; ++p)
+				key += (char)tolower((unsigned char)*p);
+			buckets[key].push_back(i);
+		}
+
+		for (std::map<std::string, std::vector<u32> >::iterator it = buckets.begin();
+		     it != buckets.end(); ++it)
+		{
+			std::vector<u32> &mem = it->second;
+			if (mem.size() < 2)
+				continue; // a lone game is shown as-is (never hidden or normalized)
+
+			// 1. Sync favourite rank + play count to the group max. Idempotent, so
+			//    it self-heals a newly added (0/0) variant or an out-of-band edit.
+			int maxRank = 0, maxPlay = 0;
+			for (u32 k = 0; k < mem.size(); ++k)
+			{
+				struct discHdr &h = scanned[mem[k]];
+				if (!h.id[0])
+					continue;
+				char id[7]; memcpy(id, h.id, 6); id[6] = '\0';
+				int r = GameStatistics.GetFavoriteRank(id);
+				int p = GameStatistics.GetPlayCount(id);
+				if (r > maxRank) maxRank = r;
+				if (p > maxPlay) maxPlay = p;
+			}
+			for (u32 k = 0; k < mem.size(); ++k)
+			{
+				struct discHdr &h = scanned[mem[k]];
+				if (!h.id[0])
+					continue;
+				char id[7]; memcpy(id, h.id, 6); id[6] = '\0';
+				if (GameStatistics.GetFavoriteRank(id) != maxRank)
+				{ GameStatistics.SetFavoriteRank(id, maxRank); statsDirty = true; }
+				if (GameStatistics.GetPlayCount(id) != maxPlay)
+				{ GameStatistics.SetPlayCount(id, maxPlay); statsDirty = true; }
+			}
+
+			// 2. Reconcile the active flag: exactly one member must be active.
+			//    Keep an existing single choice; otherwise pick deterministically
+			//    (region preference, then filename) so the pick is stable across
+			//    boots. This also promotes a survivor if the old active was removed.
+			int activeCount = 0, onlyActive = -1;
+			for (u32 k = 0; k < mem.size(); ++k)
+				if (activeVec[mem[k]]) { ++activeCount; onlyActive = (int)mem[k]; }
+
+			int chosen;
+			if (activeCount == 1)
+			{
+				chosen = onlyActive;
+			}
+			else
+			{
+				chosen = (int)mem[0];
+				std::string bestLbl; RomVariantLabel(scanned[chosen].path, bestLbl);
+				int bestRank = RomRegionRank(bestLbl);
+				for (u32 k = 1; k < mem.size(); ++k)
+				{
+					std::string lbl; RomVariantLabel(scanned[mem[k]].path, lbl);
+					int rnk = RomRegionRank(lbl);
+					if (rnk < bestRank ||
+					    (rnk == bestRank && strcasecmp(scanned[mem[k]].path, scanned[chosen].path) < 0))
+					{ chosen = (int)mem[k]; bestRank = rnk; }
+				}
+			}
+
+			// Apply: write the durable sidecar only where the flag actually flips.
+			for (u32 k = 0; k < mem.size(); ++k)
+			{
+				u32 idx = mem[k];
+				bool shouldActive = ((int)idx == chosen);
+				if ((activeVec[idx] != 0) != shouldActive)
+				{
+					RomSetActiveVariant(scanned[idx].path, shouldActive);
+					activeVec[idx] = shouldActive ? 1 : 0;
+				}
+				hiddenVec[idx] = shouldActive ? 0 : 1;
+			}
+
+			// 3. Record the variant list for the detail banner (keyed by every
+			//    member path so GetVariants resolves from the shown header).
+			std::vector<RomVariant> vs;
+			for (u32 k = 0; k < mem.size(); ++k)
+			{
+				u32 idx = mem[k];
+				RomVariant v;
+				v.path = scanned[idx].path;
+				memcpy(v.id, scanned[idx].id, 6); v.id[6] = '\0';
+				v.archived = archivedVec[idx] != 0;
+				RomVariantLabel(scanned[idx].path, v.label);
+				vs.push_back(v);
+				pathToGroupKey[scanned[idx].path] = it->first;
+			}
+			variantGroups[it->first] = vs;
+		}
+	}
+
+	// Build the display list: a ROM is shown when its archived state matches the
+	// current mode AND it is not a hidden (non-active) variant of a group. EVERY
+	// ROM is still recorded in the cache (so removed ROMs drop out and warm boots
+	// know each variant's active flag). GameTitles id->title/players is registered
+	// for displayed entries only (hidden/archived ROMs need no sort row).
 	const bool archiveMode = (Settings.RomArchiveMode != 0);
 	for (u32 i = 0; i < scanned.size(); ++i)
 	{
+		struct discHdr &header = scanned[i];
+
+		if (useCache)
+		{
+			char id[7]; memcpy(id, header.id, 6); id[6] = '\0';
+			cache.Add(header.path, id, header.title, playersVec[i],
+			          archivedVec[i] != 0, activeVec[i] != 0);
+		}
+
 		if ((archivedVec[i] != 0) != archiveMode)
 			continue;
+		if (hiddenVec[i])
+			continue;
 
-		struct discHdr &header = scanned[i];
+		// The active variant of a group shows the normalized (region-tag-free)
+		// name in the grid; the per-variant label lives in the detail banner.
+		if (pathToGroupKey.find(header.path) != pathToGroupKey.end())
+		{
+			char norm[64];
+			RomNormalizeTitle(header.title, norm, sizeof(norm));
+			snprintf(header.title, sizeof(header.title), "%s", norm);
+		}
+
 		// Register id->players so the "players" sort works (it reads GameTitles).
 		// A CRC-derived id always starts 'a'-'e' (nonzero); a zero first byte
 		// means resolution hard-failed, so skip registration (GetTitle falls back
@@ -262,6 +471,11 @@ void RomList::LoadROMList(void)
 
 	if (useCache)
 		cache.Save(Settings.titlestxt_path);
+
+	// Persist any stats the group-sync changed (guarded so a settled, in-sync
+	// library never rewrites the stats file on a plain browse).
+	if (statsDirty)
+		GameStatistics.Save();
 
 	gprintf("LoadROMList: %u ROM(s) shown of %u scanned (%u hashed, archive mode %s)\n",
 	        (unsigned int)HeaderList.size(), (unsigned int)scanned.size(),
@@ -332,13 +546,14 @@ int RomList::ArchiveBulk(BulkArchive mode)
 			std::string title;
 			int players = 1;
 			bool archived = false;
+			bool active = false;
 			bool haveId = false;
-			if (useCache && cache.Lookup(path, id, title, players, archived))
+			if (useCache && cache.Lookup(path, id, title, players, archived, active))
 				haveId = true;
 			else
 			{
 				bool didHash = false;
-				if (ResolveRomGameID(path, name, id, &title, &didHash, &players, &archived))
+				if (ResolveRomGameID(path, name, id, &title, &didHash, &players, &archived, &active))
 					haveId = true;
 			}
 
@@ -376,7 +591,7 @@ int RomList::ArchiveBulk(BulkArchive mode)
 		ProgressStop();
 
 	if (useCache)
-		cache.CommitArchived(Settings.titlestxt_path); // single rewrite
+		cache.Commit(Settings.titlestxt_path); // single rewrite
 
 	clear(); // next browse rebuilds the filtered list
 

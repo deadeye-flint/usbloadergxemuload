@@ -23,6 +23,7 @@ class RomSettingsMenu : public SettingsMenu
 		enum RomRowType
 		{
 			ROW_NONE = 0,
+			ROW_GROUP_VARIANTS,
 			ROW_ARCHIVE_MODE,
 			ROW_ARCHIVE_ALL,
 			ROW_UNARCHIVE_ALL,

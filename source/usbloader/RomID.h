@@ -35,6 +35,16 @@ u32 RomComputeCRC(const char *rompath);
 //! Returns false if it would not fit.
 bool RomSidecarPath(const char *rompath, char *out, size_t outsz);
 
+//! Normalize a display title for regional-variant grouping: strip the first
+//! No-Intro-style " (…)" / " […]" tag group and trailing whitespace
+//! ("Zelda (USA)" / "Zelda (Europe) (En,De)" -> "Zelda"). out (>= 1 byte) gets a
+//! NUL-terminated string, truncated to fit. The minimal-sidecar writer stores the
+//! normalized form in <title> (matching ArtFetcher's already-clean title), and
+//! RomList re-applies it at scan time as the canonical, self-healing group key —
+//! so mixed/old/hand-authored sidecars still bucket correctly. See
+//! docs/features/ROM_LAUNCHER.md §11.
+void RomNormalizeTitle(const char *in, char *out, size_t outsz);
+
 //! Art-lookup key for a ROM: the bare filename without directory or extension.
 //! ArtFetcher GX names every art PNG after the ROM filename (== the sidecar's
 //! <game name> attribute), NOT the human-readable <title>. Cover/icon/banner
@@ -56,10 +66,12 @@ void RomArtName(const char *rompath, char *out, size_t outsz);
 //! or 1 when absent / the ROM had to be hashed.
 //! *archived (if non-null) receives the sidecar's <archived> flag (see
 //! RomSetArchived); false when absent / the ROM had to be hashed.
+//! *active (if non-null) receives the sidecar's <activevariant> flag (see
+//! RomSetActiveVariant); false when absent / the ROM had to be hashed.
 //! Returns false only on a hard failure (id left untouched).
 bool ResolveRomGameID(const char *rompath, const char *rom_filename,
                       char *id, std::string *sidecarTitle, bool *hashed,
-                      int *players = NULL, bool *archived = NULL);
+                      int *players = NULL, bool *archived = NULL, bool *active = NULL);
 
 //! Does a ROM already have a sidecar XML? (cheap pre-count for the progress bar)
 bool RomSidecarExists(const char *rompath);
@@ -75,6 +87,16 @@ bool RomSidecarExists(const char *rompath);
 //! drops the element would simply un-archive the game; the user can re-archive.
 //! Returns true on success.
 bool RomSetArchived(const char *rompath, bool archived);
+
+//! Set or clear the ROM's durable "active variant" flag, stored as an
+//! <activevariant> element on the sidecar's <game> node. When regional-variant
+//! grouping is on (see docs/features/ROM_LAUNCHER.md §11), exactly one ROM per
+//! group is active and shown; the rest are hidden from the library list. This is
+//! the source of truth (survives a cache clear). Like <archived> it is additive
+//! metadata only — it does NOT affect the CRC, the id, or any ArtFetcher-mirrored
+//! field. If no sidecar exists yet it is created first (via ResolveRomGameID).
+//! Returns true on success.
+bool RomSetActiveVariant(const char *rompath, bool active);
 
 #endif
 

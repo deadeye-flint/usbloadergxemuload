@@ -350,17 +350,17 @@ its own file browser → argv[1] device/path the emulator can't resolve (check t
 |---|---|
 | `settings/SettingsEnums.h` | `TYPE_GAME_ROM`, `MODE_ROMS`, `DISP_ROMS` |
 | `settings/CRomConfig.{cpp,h}` | `roms.xml` store + `GenerateDefaults()` scanner; global `RomConfig` |
-| `settings/CSettings.{cpp,h}` | `Settings.RomArchiveMode` (the global archive-view toggle) |
-| `usbloader/RomList.{cpp,h}` | ROM `discHdr` singleton; `LoadROMList`, `isRomFile`; merged under `MODE_ROMS`; archive-mode display filter; `ArchiveBulk` |
-| `usbloader/RomID.{cpp,h}` | game IDs + sidecars; `ResolveRomGameID` `archived` out-param; `RomSetArchived` writer |
-| `settings/RomTitlesCache.{cpp,h}` | title cache; `Archived` field (v3); `SetArchived` fast-path flip |
+| `settings/CSettings.{cpp,h}` | `Settings.RomArchiveMode` (archive-view toggle); `Settings.RomGroupVariants` (variant-grouping toggle, §11) |
+| `usbloader/RomList.{cpp,h}` | ROM `discHdr` singleton; `LoadROMList`, `isRomFile`; merged under `MODE_ROMS`; archive-mode display filter; `ArchiveBulk`; variant grouping + stats/active reconcile + `GetVariants`/`RomVariant` (§11) |
+| `usbloader/RomID.{cpp,h}` | game IDs + sidecars; `ResolveRomGameID` `archived`/`active` out-params; `RomSetArchived` + `RomSetActiveVariant` writers |
+| `settings/RomTitlesCache.{cpp,h}` | title cache; `Archived` field (v3) + `Active` field (v4); `SetArchived`/`FlipArchived` + `SetActiveSwitch`/`FlipActive` fast-path flips; `Commit` |
 | `homebrewboot/BootROM.{cpp,h}` | argv launch + device normalization + MEM2-safe ordering |
 | `menu/GameBrowseMenu.cpp/hpp` | `OpenClickedGame` routing; 5th picker option; `DISP_ROMS` + icon on `homeBtn`; region-label suppression |
-| `prompts/GameWindow.cpp` | `BootGame()` ROM short-circuit (the one launch chokepoint) |
-| `prompts/BannerWindow.cpp` | ROM detail banner; the per-game Settings→Archive/Un-archive menu |
+| `prompts/GameWindow.cpp` | `BootGame()` ROM short-circuit (the one launch chokepoint); `PropagateRomPlayCount` shares the play count across variants (§11) |
+| `prompts/BannerWindow.cpp` | ROM detail banner; the per-game Settings menu (Archive/Un-archive + Switch Version §11); version list; favourite-rank propagation across variants |
 | `prompts/CheckboxPrompt.hpp` | `ShowSelectGames` macro extended with a 5th checkbox |
 | `themes/filelist.h` | `menu_button_rom(.png/_over.png)` registration |
-| `settings/menus/RomSettingsMenu.{cpp,hpp}` | the `roms.xml` editor + banner-cache controls + "Show Archived Games" toggle + bulk archive actions |
+| `settings/menus/RomSettingsMenu.{cpp,hpp}` | the `roms.xml` editor + banner-cache controls + "Show Archived Games" + "Group Regional Variants" (§11) toggles + bulk archive actions |
 | `StartUpProcess.cpp` | startup `RomConfig.Load` + first-run `GenerateDefaults`+`Save` |
 | `usbloader/GetMissingGameFiles.cpp` | skip `TYPE_GAME_ROM` so synthetic IDs aren't queued for GameTDB downloads (see [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md)) |
 
@@ -417,3 +417,97 @@ still `readdir`s all folders and filters the display — files are never moved. 
 ROM replacement keeping the same filename is not re-resolved until a cache clear (the
 existing same-name blind spot — see [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md)
 §3; archiving does not change it).
+
+---
+
+## 11. Regional-variant grouping
+
+Libraries often hold several regional dumps of one game (`Zelda (USA).sfc`,
+`Zelda (Europe).sfc`, `Zelda (Germany).sfc`). Grouping collapses them to **one entry**
+in the grid/list/channel views while keeping every version installed and playable: the
+detail banner reveals the versions and lets the user switch which one launches.
+Favourite rating, play count and archiving are **shared** across a game's variants.
+
+Controlled by **`Settings.RomGroupVariants`** (ROM Settings → "Group Regional Variants",
+**default ON**). OFF restores the flat, one-entry-per-file view — the escape hatch when
+the title heuristic mis-groups something.
+
+### Grouping is recomputed in memory every scan (no persisted membership)
+
+`RomList::LoadROMList` buckets the scanned ROMs by **`(system index, normalized EN
+title)`**. `RomNormalizeTitle` (in `RomID`) strips the first No-Intro-style ` (…)` /
+` […]` tag group and trailing space, so region/language tags fall away and the variants
+land in one bucket. Buckets of 2+ are groups; lone games are shown unchanged (never
+hidden, never renamed). Membership is **not** stored anywhere — recomputing it each scan
+is O(N) over titles already in memory (sub-millisecond for hundreds; see the cost
+analysis in the design discussion) and can never go stale when a variant is added or
+removed. The only persisted per-variant fact is **which one is active** (below).
+
+**One set of normalization rules, two call sites.** `RomNormalizeTitle` is applied both
+when the loader writes a ROM's minimal sidecar (the stored `<title>` is normalized, so it
+matches ArtFetcher's already-clean `<title>`) and again at scan time as the **canonical,
+self-healing group key**. Doing it at the scan as well is deliberate, not redundant: the
+loader never rewrites an existing sidecar, so a title normalized only at generation would
+never back-fill the sidecars you already have — and normalizing an already-clean title is
+a no-op, so mixed/old/hand-authored sidecars still bucket correctly. The cost is one
+string-strip per ROM, dwarfed by the group-map build that is per-scan regardless.
+
+The cost is that grouping is a **title heuristic**: a game whose real title contains
+parentheses, or variants named inconsistently, can mis-group. Nothing is lost (the
+hidden variant is still reachable from the banner's version list), and the global toggle
+is the fallback.
+
+### The active variant (durable) + `hidden` (derived)
+
+Exactly one variant per group is **active** (shown); the rest are **hidden** from the
+display list. "Active" is the one user-facing choice, so it is the only thing persisted:
+
+- **Durable** — an `<activevariant>` element on the sidecar's `<game>` node
+  (`RomSetActiveVariant`), additive exactly like `<archived>` — it does not touch the
+  CRC/id or any ArtFetcher-mirrored field. See
+  [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md) §2.
+- **Fast path** — an `Active` field in `RomCacheEntry` (cache bumped to **v4**) so a warm
+  boot knows each variant's flag without opening a sidecar. `hidden` itself is **not**
+  cached: it depends on group membership (which other files exist), so it is derived each
+  scan as `group size > 1 && !active`. See [ROM_IDS_AND_METADATA.md](ROM_IDS_AND_METADATA.md) §3.
+
+**Active-flag reconcile (in the scan, self-healing).** For each group the scan counts the
+active members: exactly one → no-op; otherwise it picks one deterministically (region
+preference `Germany > Europe > World > USA > Japan`, then filename — stable across boots)
+and writes the durable `<activevariant>` flags, **only where a flag actually flips**. This
+folds in two cases for free: first-time grouping (zero active → pick one) and a deleted
+active variant (zero active → promote a survivor). There is **no separate "de-duplicate"
+action** — grouping and active-selection happen inside the ordinary scan.
+
+### Shared stats: sync across each variant's own id (no group id)
+
+Favourite rank and play count key off `header->id`, and each variant has a distinct
+content-CRC id — so the stats are kept **in sync across the group's ids** rather than
+moved under a synthetic group id. This keeps every value under the variant's real id, so
+a group that shrinks to one leaves valid stats on the survivor.
+
+- **On change** — the favourite-star handler (`BannerWindow`) and the ROM play-count bump
+  (`GameWindow::BootGame`, the ROM short-circuit, via `PropagateRomPlayCount`) write the
+  active variant's id, then copy the value to every member id.
+- **At scan** — `LoadROMList` pulls every member up to the group **max** rank and **max**
+  play count. **Max, not sum**: it is idempotent, so reconciling on every browse is safe
+  and a newly added (0/0) variant inherits the group's stats. `GameStatistics.Save()` is
+  guarded — a settled, in-sync library never rewrites the stats file on a plain browse.
+- **Accepted edge:** a *lowered* value can be resurrected if a member missed the
+  propagation (its file was offline at change-time) and the next scan pulls the group back
+  up to its max. Max is the safe direction (never silently drops a rating); not worth
+  last-write-wins timestamps.
+
+**Archiving** is shared the same way: archiving a grouped game flips `<archived>` (and the
+cache flag) on **every** variant, so a later version switch can't resurrect it (§10).
+
+### UI (`BannerWindow`)
+
+`RomList::GetVariants(header)` returns the group's `RomVariant` list (path, id, archived,
+region label) for the shown active header, or NULL when not grouped. The detail banner
+then moves the **Play Count** to the left and lists the **version labels** right-aligned,
+the active one highlighted (blue, larger). The per-game **Settings** button opens a 3-way
+prompt — **Switch Version** (advances the active flag to the next variant, writing the two
+`<activevariant>` sidecars + the cache via `SetActiveSwitch`, then reloads), **Archive /
+Un-archive** (whole group), **Cancel** — while a single-version ROM keeps the plain
+archive prompt from §10.

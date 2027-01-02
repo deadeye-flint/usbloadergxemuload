@@ -118,6 +118,15 @@ BannerWindow::BannerWindow(GameBrowseMenu *m, struct discHdr *header)
 	playcntTxt->SetPosition(thInt("0 - banner window play count pos x"),
 							thInt("215 - banner window play count pos y") - Settings.AdjustOverscanY / 1.25);
 
+	// Per-variant version labels for grouped ROMs (filled/positioned per game in
+	// ChangeGame; hidden otherwise). See docs/features/ROM_LAUNCHER.md §11.
+	for (int i = 0; i < MAX_VARIANT_LINES; ++i)
+	{
+		variantTxt[i] = new GuiText((char *) NULL, 16, (GXColor) {0, 0, 0, 255});
+		variantTxt[i]->SetAlignment(ALIGN_RIGHT, ALIGN_MIDDLE);
+		variantTxt[i]->SetVisible(false);
+	}
+
 	settingsBtn = new GuiButton(215, 75);
 	settingsBtn->SetAlignment(ALIGN_CENTER, ALIGN_MIDDLE);
 	settingsBtn->SetSoundOver(btnSoundOver);
@@ -274,6 +283,8 @@ BannerWindow::BannerWindow(GameBrowseMenu *m, struct discHdr *header)
 
 	if (Settings.ShowPlayCount)
 		Append(playcntTxt);
+	for (int i = 0; i < MAX_VARIANT_LINES; ++i)
+		Append(variantTxt[i]);
 	Append(backBtn);
 
 	if (!dvdheader) //stuff we don't show if it is a DVD mounted
@@ -351,6 +362,8 @@ BannerWindow::~BannerWindow()
 	delete btnRightImg;
 
 	delete playcntTxt;
+	for (int i = 0; i < MAX_VARIANT_LINES; ++i)
+		delete variantTxt[i];
 
 	if (strcmp(Settings.db_language, "KO") == 0)
 	{
@@ -436,6 +449,52 @@ void BannerWindow::ChangeGame(bool playsound)
 	}
 
 	playcntTxt->SetTextf("%s: %i", tr( "Play Count" ), GameStatistics.GetPlayCount(header));
+
+	// Regional-variant version list (docs §11): for a grouped ROM list the
+	// per-variant region labels on the right with the active one highlighted, and
+	// left-align the play count to make room. Non-grouped games hide the list and
+	// keep the play count centered.
+	const std::vector<RomVariant> *variants =
+		(header->type == TYPE_GAME_ROM) ? RomList::Instance()->GetVariants(header) : NULL;
+	float pcY = thInt("215 - banner window play count pos y") - Settings.AdjustOverscanY / 1.25;
+	if (variants)
+	{
+		playcntTxt->SetAlignment(ALIGN_LEFT, ALIGN_MIDDLE);
+		playcntTxt->SetPosition(-200, pcY);
+
+		int n = (int) variants->size();
+		if (n > MAX_VARIANT_LINES)
+			n = MAX_VARIANT_LINES;
+		for (int i = 0; i < MAX_VARIANT_LINES; ++i)
+		{
+			if (i < n)
+			{
+				const RomVariant &v = (*variants)[i];
+				bool isActive = (strcmp(v.path.c_str(), header->path) == 0);
+				variantTxt[i]->SetText(v.label.c_str());
+				variantTxt[i]->SetColor(isActive ? (GXColor) {0, 60, 220, 255}
+				                                 : (GXColor) {110, 110, 110, 255});
+				variantTxt[i]->SetFontSize(isActive ? 18 : 15);
+				variantTxt[i]->SetPosition(200, (int)(pcY + (i - (n - 1) / 2.0f) * 20));
+				variantTxt[i]->SetVisible(true);
+			}
+			else
+			{
+				variantTxt[i]->SetText((char *) NULL);
+				variantTxt[i]->SetVisible(false);
+			}
+		}
+	}
+	else
+	{
+		playcntTxt->SetAlignment(ALIGN_CENTER, ALIGN_MIDDLE);
+		playcntTxt->SetPosition(thInt("0 - banner window play count pos x"), pcY);
+		for (int i = 0; i < MAX_VARIANT_LINES; ++i)
+		{
+			variantTxt[i]->SetText((char *) NULL);
+			variantTxt[i]->SetVisible(false);
+		}
+	}
 
 	HaltGui();
 
@@ -567,6 +626,67 @@ int BannerWindow::MainLoop()
 		struct discHdr *header = dvdheader ? dvdheader : gameList[gameSelected];
 		if (header->type == TYPE_GAME_ROM)
 		{
+			// A game with multiple regional variants (docs §11) gets a 3-way prompt
+			// (switch version / archive whole game / cancel), handled here; a single
+			// version falls through to the plain Archive / Un-archive prompt below.
+			const std::vector<RomVariant> *variants = RomList::Instance()->GetVariants(header);
+			bool grouped = (variants && variants->size() > 1);
+			if (grouped)
+			{
+				bool isGrpArchived = (Settings.RomArchiveMode != 0);
+				char msg[256];
+				snprintf(msg, sizeof(msg), "%s %s",
+					tr("This game has multiple versions."),
+					isGrpArchived ? tr("Pick which one to play, or un-archive it.")
+								  : tr("Pick which one to play, or archive the whole game."));
+				int gc = WindowPrompt(GameTitles.GetTitle(header), msg,
+					tr("Switch Version"),
+					isGrpArchived ? tr("Un-archive") : tr("Archive"),
+					tr("Cancel"));
+				if (gc == 1)
+				{
+					// Switch Version: advance the active flag to the next variant,
+					// persisting to the durable sidecars and the cache fast path.
+					int cur = 0;
+					for (size_t k = 0; k < variants->size(); ++k)
+						if (strcmp((*variants)[k].path.c_str(), header->path) == 0) { cur = (int) k; break; }
+					int nxt = (cur + 1) % (int) variants->size();
+					std::string oldPath = (*variants)[cur].path;
+					std::string newPath = (*variants)[nxt].path;
+					RomSetActiveVariant(oldPath.c_str(), false);
+					RomSetActiveVariant(newPath.c_str(), true);
+					if (Settings.CacheTitles != 0)
+					{
+						CRomTitlesCache cache;
+						cache.SetActiveSwitch(Settings.titlestxt_path, oldPath.c_str(), newPath.c_str());
+					}
+					RomList::Instance()->clear();
+					returnVal = 1; // exit banner -> caller regroups + reloads browser
+				}
+				else if (gc == 2)
+				{
+					// Archiving is shared across the group: flip every variant's
+					// durable sidecar flag and cache record together, so a later
+					// version switch can't resurrect the game.
+					bool newState = !isGrpArchived;
+					CRomTitlesCache gcache;
+					bool useGCache = (Settings.CacheTitles != 0);
+					if (useGCache)
+						gcache.Load(Settings.titlestxt_path);
+					for (size_t k = 0; k < variants->size(); ++k)
+					{
+						RomSetArchived((*variants)[k].path.c_str(), newState);
+						if (useGCache)
+							gcache.FlipArchived((*variants)[k].path.c_str(), newState);
+					}
+					if (useGCache)
+						gcache.Commit(Settings.titlestxt_path);
+					RomList::Instance()->clear();
+					returnVal = 1;
+				}
+			}
+			else
+			{
 			// ROM-specific menu: a single Archive / Un-archive action. The game
 			// is shown because its archived state matches the current mode, so
 			// "is archived" == archive mode; the action flips it.
@@ -594,6 +714,7 @@ int BannerWindow::MainLoop()
 				//    new flag; the game leaves the current mode's list.
 				RomList::Instance()->clear();
 				returnVal = 1; // exit banner -> caller refilters + reloads browser
+			}
 			}
 
 			this->SetState(STATE_DEFAULT);
@@ -702,6 +823,14 @@ int BannerWindow::MainLoop()
 				int FavoriteRank = (i + 1 == currentRank) ? 0 : i + 1; // Press the current rank to reset the rank
 
 				GameStatistics.SetFavoriteRank(header->id, FavoriteRank);
+				// The favourite rating is shared across a game's regional variants:
+				// apply it to every member of the group too (docs §11).
+				const std::vector<RomVariant> *favVs =
+					(header->type == TYPE_GAME_ROM) ? RomList::Instance()->GetVariants(header) : NULL;
+				if (favVs)
+					for (size_t k = 0; k < favVs->size(); ++k)
+						if ((*favVs)[k].id[0])
+							GameStatistics.SetFavoriteRank((*favVs)[k].id, FavoriteRank);
 				GameStatistics.Save();
 				for (int j = 0; j < FAVORITE_STARS; ++j)
 					FavoriteBtnImg[j]->SetImage(FavoriteRank >= j + 1 ? imgFavorite : imgNotFavorite);

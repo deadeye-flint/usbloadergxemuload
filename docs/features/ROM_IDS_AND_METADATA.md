@@ -69,8 +69,12 @@ empty/absent `<meta>` with the default, so pre-`<meta>` configs migrate transpar
 ArtFetcher GX (which generates the rich sidecars) targets the same meta folder.
 
 ArtFetcher GX writes a **rich** sidecar; the loader writes a **minimal** one (`<id>`,
-title, `<crc>`, EN `<title>`) when a ROM has none. The loader **never clobbers** an
-existing file.
+name, `<crc>`, EN `<title>`) when a ROM has none. The loader **never clobbers** an
+existing file. The `<game name>` attribute keeps the raw filename (the art-lookup key,
+§ROM_ARTWORK), but the EN `<title>` is written **normalized** — region/language tags
+stripped via `RomNormalizeTitle` — so it matches ArtFetcher's already-clean title and
+seeds regional-variant grouping (see [ROM_LAUNCHER.md](ROM_LAUNCHER.md) §11, which
+re-applies the same normalization at scan time as the self-healing group key).
 
 **The `<archived>` flag (loader-only, additive).** The ROM-launcher archive feature
 (see [ROM_LAUNCHER.md](ROM_LAUNCHER.md) §10) stores its durable state as an
@@ -83,6 +87,17 @@ takes a `bool *archived` out-param (false when absent); `RomSetArchived(rompath,
 sets/clears the element (creating a minimal sidecar first if the ROM has none). An
 external ArtFetcher GX rewrite that drops the element would simply un-archive the game;
 the user can re-archive — accepted.
+
+**The `<activevariant>` flag (loader-only, additive).** Regional-variant grouping
+(see [ROM_LAUNCHER.md](ROM_LAUNCHER.md) §11) collapses the regional dumps of one game to a
+single library entry and marks exactly one of them **active** (the one shown and launched)
+with an `<activevariant>1</activevariant>` element on the `<game>` node
+(`RomSetActiveVariant`). Like `<archived>` it is additive metadata only — it does **not**
+participate in the CRC, the id, or any ArtFetcher-mirrored field — and is the durable
+source of truth for the choice (a cold rebuild re-reads it via `ResolveRomGameID`'s
+`active` out-param). Group *membership* is not persisted: it is recomputed in memory each
+scan by normalized title, so only the active choice needs a home. An ArtFetcher GX rewrite
+that drops the element just lets the scan re-pick a default active variant.
 
 **On-boot flow (`RomList::LoadROMList`).** For each ROM: if a sidecar exists in the meta
 folder, read `<id>` (the hash is "cached" by the file's existence) and use the sidecar
@@ -103,13 +118,23 @@ sidecar (see [ROM_ARTWORK.md](ROM_ARTWORK.md) §detail-banner).
 Resolving IDs by opening + parsing every sidecar on each boot is the dominant startup
 cost for a settled library. Mirroring the Wii list's `TitlesCache.bin`: when **Cache
 Titles** (`Settings.CacheTitles`) is ON, `LoadROMList()` persists each ROM's
-`{id, title, players, archived}` keyed by full path in `RomTitlesCache.bin` (same folder
-as the Wii cache, `Settings.titlestxt_path`). The `archived` field is the fast path for
-the sidecar's `<archived>` flag (§2): a warm boot knows a ROM's archive state without
-re-parsing its sidecar. The cache **always records every ROM** (archived or not);
-archive mode only filters the *display* list — see [ROM_LAUNCHER.md](ROM_LAUNCHER.md)
+`{id, title, players, archived, active}` keyed by full path in `RomTitlesCache.bin` (same
+folder as the Wii cache, `Settings.titlestxt_path`). The `archived` field is the fast path
+for the sidecar's `<archived>` flag (§2): a warm boot knows a ROM's archive state without
+re-parsing its sidecar. The cache **always records every ROM** (archived or not, hidden or
+not); archive mode only filters the *display* list — see [ROM_LAUNCHER.md](ROM_LAUNCHER.md)
 §10. Adding the field bumped the cache format to **v3** (a v2 file is discarded and
 re-resolved once from the sidecars).
+
+The `active` field (cache **v4**) is the fast path for the sidecar's `<activevariant>`
+flag (§2), so a warm boot knows which variant of a regional-variant group is the shown one
+without opening a sidecar (see [ROM_LAUNCHER.md](ROM_LAUNCHER.md) §11). Note the cache
+stores only the durable per-file `active` flag, **not** the derived "hidden" state: whether
+a variant is hidden depends on which sibling files exist, so it is recomputed each scan
+from the in-memory grouping (`group size > 1 && !active`). Adding `active` bumped the
+format to v4 (a v3 file is discarded and re-resolved once from the sidecars). A
+per-variant toggle (the banner's **Switch Version**) flips the two affected records via
+`CRomTitlesCache::SetActiveSwitch`, keeping the cache consistent with the sidecars.
 
 - **Cache hit** → set the `discHdr` with no sidecar open and no hash. The list (covers
   key off the filename, §ROM_ARTWORK) is fully served from the cache; the sidecar's

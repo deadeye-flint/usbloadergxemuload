@@ -28,6 +28,10 @@ typedef struct _RomCacheEntry
 	char Title[64]; // display title (matches discHdr.title capacity)
 	int Players;    // from the sidecar's <input players=".."> (1 if unknown)
 	int Archived;   // mirrors the sidecar's <archived> flag (fast path; 0 = no)
+	int Active;     // mirrors the sidecar's <activevariant> flag (fast path; 0 = no).
+	                // Only meaningful for ROMs that are part of a regional-variant
+	                // group; grouping (hence which variant is hidden) is recomputed
+	                // in memory each scan — see docs/features/ROM_LAUNCHER.md §11.
 
 } ATTRIBUTE_PACKED RomCacheEntry;
 
@@ -40,24 +44,32 @@ class CRomTitlesCache
 		//! TitlesCache). Safe when the file is absent or stale: lookups then miss.
 		void Load(const char *dir);
 		//! Fast in-memory lookup by ROM path. On a hit, fills id (>= 7 bytes),
-		//! title, players and archived and returns true. Presence of the path is
-		//! the only validity test (no size token) — see the class note above.
-		bool Lookup(const char *rompath, char *id, std::string &title, int &players, bool &archived);
+		//! title, players, archived and active and returns true. Presence of the
+		//! path is the only validity test (no size token) — see the class note above.
+		bool Lookup(const char *rompath, char *id, std::string &title, int &players, bool &archived, bool &active);
 		//! Record a ROM's resolved metadata so Save() can persist it. Call for
 		//! every current ROM (hit or miss) so removed ROMs drop out of the file.
-		void Add(const char *rompath, const char *id, const char *title, int players, bool archived);
+		void Add(const char *rompath, const char *id, const char *title, int players, bool archived, bool active);
 		//! Flip one existing record's archived flag in the on-disk cache (the
 		//! fast path) to match the sidecar after a per-game toggle, then persist.
 		//! A no-op if the path isn't cached (next scan resolves it). Loads/saves
 		//! the single file; keeps it consistent so the next scan is a pure hit.
-		//! (Convenience wrapper around Load + FlipArchived + CommitArchived.)
+		//! (Convenience wrapper around Load + FlipArchived + Commit.)
 		void SetArchived(const char *dir, const char *rompath, bool archived);
 		//! In-memory flip of one loaded record's archived flag (no write). Pairs
-		//! with CommitArchived() to batch many flips (a bulk archive operation)
-		//! into a single file rewrite. No-op if the path isn't loaded.
+		//! with Commit() to batch many flips (a bulk archive operation, or archiving
+		//! all variants of a group) into a single file rewrite. No-op if not loaded.
 		void FlipArchived(const char *rompath, bool archived);
-		//! Persist the loaded set if FlipArchived changed it (single rewrite).
-		void CommitArchived(const char *dir);
+		//! Flip which variant of a regional-variant group is active: clears the old
+		//! active path and sets the new one, then persists. Mirrors the two
+		//! <activevariant> sidecar writes so the next scan is a pure cache hit with
+		//! the new active variant (no sidecar re-read). No-op for paths not cached.
+		void SetActiveSwitch(const char *dir, const char *oldActivePath, const char *newActivePath);
+		//! In-memory flip of one loaded record's active flag (no write). Pairs with
+		//! Commit(). No-op if the path isn't loaded.
+		void FlipActive(const char *rompath, bool active);
+		//! Persist the loaded set if FlipArchived/FlipActive changed it (single rewrite).
+		void Commit(const char *dir);
 		//! Write RomTitlesCache.bin if the set changed since Load().
 		void Save(const char *dir);
 

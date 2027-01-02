@@ -25,6 +25,7 @@
 #include "banner/Banner.h"
 
 #define FAVORITE_STARS  5
+#define MAX_VARIANT_LINES 6
 
 class BannerWindow : public GuiWindow
 {
@@ -90,6 +91,10 @@ class BannerWindow : public GuiWindow
 		GuiImage * FavoriteBtnImg[FAVORITE_STARS];
 
 		GuiText * playcntTxt;
+		//! Right-aligned per-variant region labels shown for a grouped ROM (the
+		//! active one highlighted); all hidden for non-grouped games. See
+		//! docs/features/ROM_LAUNCHER.md §11.
+		GuiText * variantTxt[MAX_VARIANT_LINES];
 
 		GuiText * startBtnTxt;
 		GuiText * backBtnTxt;

@@ -110,6 +110,31 @@ bool RomSidecarPath(const char *rompath, char *out, size_t outsz)
 	return n > 0 && (size_t)n < outsz;
 }
 
+void RomNormalizeTitle(const char *in, char *out, size_t outsz)
+{
+	if (outsz == 0)
+		return;
+
+	// Cut at the first " (" / " [" tag group (region/language/flags).
+	const char *cut = NULL;
+	for (const char *p = in; p[0]; ++p)
+	{
+		if (p[0] == ' ' && (p[1] == '(' || p[1] == '['))
+		{
+			cut = p;
+			break;
+		}
+	}
+
+	size_t len = cut ? (size_t)(cut - in) : strlen(in);
+	while (len > 0 && (in[len - 1] == ' ' || in[len - 1] == '\t'))
+		--len;
+	if (len >= outsz)
+		len = outsz - 1;
+	memcpy(out, in, len);
+	out[len] = '\0';
+}
+
 void RomArtName(const char *rompath, char *out, size_t outsz)
 {
 	if (outsz == 0)
@@ -174,9 +199,15 @@ static bool WriteMinimalRomSidecar(const char *xmlpath, const char *rom_filename
 	snprintf(crchex, sizeof(crchex), "%08X", (unsigned)crc);
 	game.append_child("crc").text().set(crchex);
 
+	// The <game name> attribute keeps the raw filename (the art-lookup key), but
+	// the display <title> is normalized — region/language tags stripped — so it
+	// matches ArtFetcher's already-clean title and seeds the grouping key (§11).
+	char normTitle[64];
+	RomNormalizeTitle(name, normTitle, sizeof(normTitle));
+
 	pugi::xml_node locale = game.append_child("locale");
 	locale.append_attribute("lang") = "EN";
-	locale.append_child("title").text().set(name);
+	locale.append_child("title").text().set(normTitle);
 
 	if (!doc.save_file(xmlpath, "\t", pugi::format_default, pugi::encoding_utf8))
 	{
@@ -202,7 +233,7 @@ static bool CopyValidID(const char *src, char *out)
 
 bool ResolveRomGameID(const char *rompath, const char *rom_filename,
 					  char *id, std::string *sidecarTitle, bool *hashed,
-					  int *players, bool *archived)
+					  int *players, bool *archived, bool *active)
 {
 	if (hashed)
 		*hashed = false;
@@ -210,6 +241,8 @@ bool ResolveRomGameID(const char *rompath, const char *rom_filename,
 		*players = 1;
 	if (archived)
 		*archived = false;
+	if (active)
+		*active = false;
 
 	char xmlpath[260];
 	if (!RomSidecarPath(rompath, xmlpath, sizeof(xmlpath)))
@@ -237,6 +270,13 @@ bool ResolveRomGameID(const char *rompath, const char *rom_filename,
 				// Additive loader-only flag (see RomSetArchived); absent == not
 				// archived. Does not participate in the id/CRC or ArtFetcher parity.
 				*archived = game.child("archived").text().as_int() != 0;
+			}
+			if (active)
+			{
+				// Additive loader-only flag (see RomSetActiveVariant); absent ==
+				// not the active variant. The scan reconciles exactly one active
+				// per group, so an absent flag is resolved on first grouping.
+				*active = game.child("activevariant").text().as_int() != 0;
 			}
 			if (CopyValidID(game.child_value("id"), id))
 				return true;
@@ -312,6 +352,53 @@ bool RomSetArchived(const char *rompath, bool archived)
 	if (!doc.save_file(xmlpath, "\t", pugi::format_default, pugi::encoding_utf8))
 	{
 		gprintf("RomID: failed to write sidecar '%s' for archive toggle\n", xmlpath);
+		return false;
+	}
+	return true;
+}
+
+bool RomSetActiveVariant(const char *rompath, bool active)
+{
+	if (!rompath)
+		return false;
+
+	char xmlpath[260];
+	if (!RomSidecarPath(rompath, xmlpath, sizeof(xmlpath)))
+		return false;
+
+	// As with <archived>, the sidecar is the durable home of the flag. Resolve
+	// first if the ROM has no sidecar yet so there is a file to edit (this also
+	// creates the meta folder on demand).
+	if (!CheckFile(xmlpath))
+	{
+		const char *name = strrchr(rompath, '/');
+		name = name ? name + 1 : rompath;
+		char id[7];
+		if (!ResolveRomGameID(rompath, name, id, NULL, NULL, NULL, NULL, NULL))
+			return false;
+	}
+
+	pugi::xml_document doc;
+	if (!doc.load_file(xmlpath))
+	{
+		gprintf("RomID: failed to load sidecar '%s' for active-variant toggle\n", xmlpath);
+		return false;
+	}
+
+	pugi::xml_node game = doc.child("game");
+	if (!game)
+		return false;
+
+	// <activevariant> is additive: set/clear the single element, leaving the
+	// id/crc and every ArtFetcher-mirrored field byte-for-byte untouched.
+	pugi::xml_node node = game.child("activevariant");
+	if (!node)
+		node = game.append_child("activevariant");
+	node.text().set(active ? "1" : "0");
+
+	if (!doc.save_file(xmlpath, "\t", pugi::format_default, pugi::encoding_utf8))
+	{
+		gprintf("RomID: failed to write sidecar '%s' for active-variant toggle\n", xmlpath);
 		return false;
 	}
 	return true;
